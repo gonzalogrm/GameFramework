@@ -13,6 +13,7 @@ namespace MiniCraft;
 /// IA de los NPC. Las entidades activas (chunks cargados) caminan con física voxel; las aproximadas las mueve el
 /// EntityStore en línea recta. Aquí solo hay lógica de juego: elegir destinos, y la física de las activas.
 /// Las activas se simulan en coordenadas LOCALES al jugador (sin envolver), porque son las de los chunks cargados.
+/// Orden de mando de cada entidad activa: EnemyAi (enemigos) > GuardAi (guardas) > AiBrain (criaturas pacíficas, con estados) > destino del almacén.
 /// </summary>
 public sealed class NpcSystem
 {
@@ -27,6 +28,8 @@ public sealed class NpcSystem
         public float RepathTimer;
         public float AttackCooldown;
         public float ThinkTimer;   // tick de los componentes de lo que lleva equipado
+        /// <summary>Estado y memoria de la IA de estados (AiBrain).</summary>
+        public AiMind Mind = new();
     }
 
     private const double MaxActiveSpeed = 10.0;   // por encima, la física por pasos atravesaría bloques
@@ -43,10 +46,12 @@ public sealed class NpcSystem
     private readonly Random _rng;
     private readonly List<Entity> _scratch = new();
     private EnemyAi? _ai;
-	private GuardAi? _guards;
+    private GuardAi? _guards;
+    private AiBrain? _brain;
+    private PredatorAi? _predators;
 
-	/// <summary>El jugador, objetivo de los enemigos. Asígnalo junto con Events para activar la IA de combate.</summary>
-	public PlayerState? Player { get; set; }
+    /// <summary>El jugador, objetivo de los enemigos. Asígnalo junto con Events para activar la IA de combate.</summary>
+    public PlayerState? Player { get; set; }
     public EventHub? Events { get; set; }
     private readonly List<Entity> _collisionScratch = new();
 
@@ -58,6 +63,7 @@ public sealed class NpcSystem
         store.Activated += OnActivated;
         store.Deactivated += e => e.Data = null;
         store.Arrived += OnArrived;
+        AiNoise.Clear();   // los ruidos de otro mundo no valen aquí
     }
 
     // ------------------------------------------------------------------ eventos del almacén
@@ -71,8 +77,8 @@ public sealed class NpcSystem
 
     private void OnArrived(Entity e)
     {
-		if (GuardAi.IsGuard(e)) { _store.SetDestination(e, GuardAi.PatrolTarget(e, GroundY)); return; }
-		if (e.TypeId == EntityTypes.Caravan && TryPickLandDestination(e.Position, 8, out var dest))
+        if (GuardAi.IsGuard(e)) { _store.SetDestination(e, GuardAi.PatrolTarget(e, GroundY)); return; }
+        if (e.TypeId == EntityTypes.Caravan && TryPickLandDestination(e.Position, 8, out var dest))
             _store.SetDestination(e, dest);
         else
             _store.SetDestination(e, WanderTarget(e.Position));
@@ -171,9 +177,11 @@ public sealed class NpcSystem
 
     public void Update(float dt, Vec3d player)
     {
-        _ai ??= new EnemyAi(_world);
-		_guards ??= new GuardAi(_store, _scale);
-		_ai.BeginFrame();
+        _ai ??= new EnemyAi(_world, _scale);
+        _guards ??= new GuardAi(_store, _scale);
+        _predators ??= new PredatorAi(_store, _world, _scale);
+        _brain ??= new AiBrain(_store, _world, _scale, WanderTarget);
+        _ai.BeginFrame();
         _scratch.Clear();
         _scratch.AddRange(_store.Active);   // copia: Move/NotifyArrived pueden cambiar el conjunto
 
@@ -200,8 +208,12 @@ public sealed class NpcSystem
             float wishX = 0, wishZ = 0;
             // Enemigos: si el jugador está cerca los gobierna EnemyAi (A* y ataque); si no, vagan como el resto.
             bool engaged = Player != null && Events != null && _ai!.Think(e, state, local, player, Player, Events, dt, out wishX, out wishZ);
-			if (!engaged && Events != null) engaged = _guards.Think(e, state, local, Events, dt, out wishX, out wishZ);
-			if (!engaged && e.Destination == null && e.Prototype?.Is(EntityTypes.EnemyProto) == true) _store.SetDestination(e, WanderTarget(e.Position));
+            if (!engaged && Events != null) engaged = _guards.Think(e, state, local, Events, dt, out wishX, out wishZ);
+            // Depredadores de la fauna: cazan herbívoros (acechan, persiguen, muerden).
+            if (!engaged) engaged = _predators.Think(e, state, local, player, dt, out wishX, out wishZ);
+            // Criaturas pacíficas: máquina de estados (parado, paseando, curioso, conversando, huyendo...).
+            if (!engaged) engaged = _brain.Think(e, state, local, player, dt, out wishX, out wishZ);
+            if (!engaged && e.Destination == null && e.Prototype?.Is(EntityTypes.EnemyProto) == true) _store.SetDestination(e, WanderTarget(e.Position));
             if (!engaged && e.Destination is { } d)
             {
                 double dx = _scale.DeltaX(local.X, d.X), dz = d.Z - local.Z;
@@ -209,8 +221,8 @@ public sealed class NpcSystem
                 if (dist < 1.5) _store.NotifyArrived(e);
                 else
                 {
-					double speed = Math.Min(e.Speed * StatusEffects.SpeedFactor(e), MaxActiveSpeed);
-					wishX = (float)(dx / dist * speed);
+                    double speed = Math.Min(e.Speed * StatusEffects.SpeedFactor(e), MaxActiveSpeed);
+                    wishX = (float)(dx / dist * speed);
                     wishZ = (float)(dz / dist * speed);
                 }
             }

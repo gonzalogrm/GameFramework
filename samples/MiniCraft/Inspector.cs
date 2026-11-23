@@ -18,6 +18,23 @@ public static class Inspector
         var sb = new StringBuilder();
         sb.Append("ENTIDAD #").Append(e.Id).Append("   ").AppendLine(e.Prototype?.ChainName ?? e.Def?.Name ?? "(sin tipo)");
         sb.Append("Simulacion: ").AppendLine(e.Tier.ToString());
+        if (e.Data is NpcSystem.NpcState { Mind.Ready: true } ns)
+        {
+            var m = ns.Mind;
+            sb.AppendLine(string.Create(CultureInfo.InvariantCulture,
+                $"Estado IA: {AiStates.Title(m.State)} ({m.StateTime:0.0}s)  aburrimiento {m.Boredom:0.00}"));
+            sb.AppendLine(string.Create(CultureInfo.InvariantCulture,
+                $"Personalidad: curiosidad {m.Curiosity:0.00}, sociable {m.Sociability:0.00}, valor {m.Courage:0.00}, pereza {m.Laziness:0.00}"));
+            if (m.HasHome)
+            {
+                double hx = scale.DeltaX(e.Position.X, m.Home.X), hz = m.Home.Z - e.Position.Z;
+                sb.AppendLine(string.Create(CultureInfo.InvariantCulture,
+                    $"Casa a {Math.Sqrt(hx * hx + hz * hz):0} bloques ({(AiClock.IsNight ? "noche" : "dia")}{(m.NightOwl ? ", noctambulo" : "")})"));
+            }
+            if (m.HasLastSeen)
+                sb.AppendLine(string.Create(CultureInfo.InvariantCulture,
+                    $"Memoria: amenaza vista hace {m.SinceSeen:0.0}s en {m.LastSeenPos.X:0}, {m.LastSeenPos.Z:0}"));
+        }
         sb.AppendLine(string.Create(CultureInfo.InvariantCulture,
             $"Posicion: {e.Position.X:0.0}, {e.Position.Y:0.0}, {e.Position.Z:0.0}"));
         var (rx, rz) = scale.RegionOf((int)Math.Floor(e.Position.X), (int)Math.Floor(e.Position.Z));

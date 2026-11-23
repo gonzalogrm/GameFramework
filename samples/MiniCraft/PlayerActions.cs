@@ -7,7 +7,7 @@ using GF.World.Map;
 
 namespace MiniCraft;
 
-/// <summary>Lo que el jugador hace sobre el mundo con el ratón y las teclas de acción: golpear, picar, hablar y lanzar bolas de fuego.</summary>
+/// <summary>Lo que el jugador hace sobre el mundo con el ratón y las teclas de acción: golpear, picar, hablar y lanzar bolas de fuego. Golpear, picar y el fuego hacen RUIDO (AiNoise).</summary>
 public sealed class PlayerActions
 {
     private readonly EventHub _events;
@@ -26,7 +26,11 @@ public sealed class PlayerActions
     /// Un golpe es un EVENTO de daño enviado a la entidad: lo procesa quien acepte "dano" (toda criatura) y baja su "hp";
     /// al llegar a 0 muere. Cualquier otra cosa que lo reciba lo ignora.
     /// </summary>
-    public void Attack(Entity entity) => _events.Send(entity, new GameEvent(GameEvents.Melee, _player, _player.AttackPower));
+    public void Attack(Entity entity)
+    {
+        AiNoise.Emit(entity.Position, 14f, entity.Id);
+        _events.Send(entity, new GameEvent(GameEvents.Melee, _player, _player.AttackPower));
+    }
 
     /// <summary>
     /// Cada golpe resta 1 a la durabilidad del bloque (stone 3, log 2, el resto 1). Solo el bloque golpeado guarda su valor nuevo;
@@ -34,6 +38,7 @@ public sealed class PlayerActions
     /// </summary>
     public void Mine(CellCoord cell)
     {
+        AiNoise.Emit(new Vec3d(_scale.WrapX(cell.X + 0.5), cell.Y + 0.5, cell.Z + 0.5), 8f);
         var block = new BlockRef(_world, Blocks.Registry, cell);
         if (block.TryGetFloat("durability", out float durability) && durability > 1f)
         {
@@ -71,6 +76,7 @@ public sealed class PlayerActions
         else if (block is { } t) center = new Vec3d(t.Cell.X + 0.5, t.Cell.Y + 0.5, t.Cell.Z + 0.5);
         else { _message("Apunta a algo para lanzar la bola de fuego"); return; }
 
+        AiNoise.Emit(new Vec3d(_scale.WrapX(center.X), center.Y, center.Z), 26f);
         var ev = new GameEvent(GameEvents.Fireball, Amount: 3f);
         var cell = new CellCoord((int)Math.Floor(center.X), (int)Math.Floor(center.Y), (int)Math.Floor(center.Z));
         int entities = _events.Broadcast(center, 3.0, ev);
