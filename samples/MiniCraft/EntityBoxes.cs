@@ -28,6 +28,14 @@ public static class EntityBoxes
             // Sin dato de luz todavía se supone cielo abierto (de noche, oscuro): antes se dibujaba a pleno brillo.
             var t = lv.Known ? lv.Total : Vector3.Max(lv.Ambient, skyLight * LightField.Max);
             color = new Color(color.ToVector3() * new Vector3(Brightness(t.X), Brightness(t.Y), Brightness(t.Z)));
+            // Prepara un ataque (AttackDef.Windup): se tiñe de rojo para que el jugador pueda esquivarlo.
+            if (e.Data is NpcSystem.NpcState ns)
+            {
+                if (ns.Mind.AttackPhase == 1) color = Color.Lerp(color, new Color(255, 40, 30), 0.65f);
+                else if (ns.Mind.AttackPhase == 2) color = Color.Lerp(color, new Color(60, 200, 255), 0.6f);   // preparando una habilidad
+            }
+            if (Mutations.Of(e) != Mutation.None) color = Color.Lerp(color, new Color(120, 230, 90), 0.2f);   // mutado: tinte verdoso
+            color = StatusEffects.Tint(e, color);   // aturdida, ardiendo, envenenada, aterrada o con escudo
             yield return new EntityBox(e.Position, new Vector3(def.Width, def.Height, def.Width), color);
         }
     }

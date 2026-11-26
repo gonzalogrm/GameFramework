@@ -51,9 +51,16 @@ public static class GameEvents
 
     private static void TakeDamage(Entity e, GameEvent ev, EventHub hub)
     {
-        // Los componentes de lo que lleva equipado reciben el evento (espinas...). Después, la armadura que lleve puesta resta daño (mínimo 0,5).
+        // Los componentes de lo que lleva equipado reciben el evento (espinas...). Después, el escudo absorbe y la armadura que lleve puesta resta daño (mínimo 0,5).
         ItemBehaviors.OnHolderEvent(e, ev, hub);
-        float amount = MathF.Max(0.5f, ev.Amount - Combat.Defense(e));
+        float incoming = StatusEffects.Absorb(e, ev.Amount);
+        if (incoming <= 0f) return;   // el escudo lo absorbió entero
+        // Mutaciones: espinas (devuelve daño a quien lo golpea) y sangre ácida (quema al jugador que lo golpea cuerpo a cuerpo).
+        if (Mutations.Has(e, Mutation.Thorns) && ev.Source is IEventReceiver attacker && !ev.Kind.Is(Thorns))
+            hub.Send(attacker, new GameEvent(Thorns, e, 1.5f));
+        if (Mutations.Has(e, Mutation.Acid) && ev.Source is PlayerState && ev.Kind.Is(Melee))
+            StatusEffects.ApplyPlayer(StatusKind.Burn, 0.8f, 3.0, e);
+        float amount = MathF.Max(0.5f, incoming - Combat.Defense(e));
         float hp = e.GetFloat("hp") - amount;
         if (hp > 0f)
         {
@@ -68,12 +75,14 @@ public static class GameEvents
         hub.Entities.Remove(e);
     }
 
-    /// <summary>El jugador recibe daño (de los enemigos): la armadura que lleva puesta lo reduce. Tras reaparecer es invulnerable unos segundos.</summary>
+    /// <summary>El jugador recibe daño (de los enemigos): el escudo lo absorbe y la armadura que lleva puesta lo reduce. Tras reaparecer es invulnerable unos segundos.</summary>
     private static void PlayerTakesDamage(PlayerState player, GameEvent ev, EventHub hub)
     {
         if (player.GraceSeconds > 0f || player.Hp <= 0f) return;
         ItemBehaviors.OnHolderEvent(player, ev, hub);
-        float amount = MathF.Max(0.5f, ev.Amount - Combat.Defense(player));
+        float incoming = StatusEffects.Absorb(null, ev.Amount);
+        if (incoming <= 0f) { hub.Notify("Tu escudo absorbe el golpe"); return; }
+        float amount = MathF.Max(0.5f, incoming - Combat.Defense(player));
         player.Hp = MathF.Max(0f, player.Hp - amount);
         player.SecondsSinceHurt = 0f;
         hub.Notify($"{(ev.Source as IEventReceiver)?.Label ?? "Algo"} te golpea: -{amount:0.#} HP");
@@ -99,8 +108,13 @@ public static class GameEvents
         hub.Notify($"{e.Label}: {line}");
     }
 
-    private static void DogBarks(Entity e, GameEvent ev, EventHub hub) =>
-        hub.Notify($"{e.Label}: Guau guau!");
+    /// <summary>Hablar con un perro lo convierte en compañero (te sigue y ataca a los enemigos cercanos); hablarle otra vez lo deja donde está.</summary>
+    private static void DogBarks(Entity e, GameEvent ev, EventHub hub)
+    {
+        bool ally = e.Tag == AllyAi.Tag;
+        e.Tag = ally ? null : AllyAi.Tag;
+        hub.Notify(ally ? $"{e.Label}: Guau. Se queda aqui" : $"{e.Label}: Guau guau! Te seguira y te defendera");
+    }
 
     // ------------------------------------------------------------------ manejadores de bloques
 

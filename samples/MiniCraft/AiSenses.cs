@@ -25,7 +25,7 @@ public static class AiClock
     }
 }
 
-public readonly record struct NoiseEvent(long Seq, double Time, Vec3d Pos, float Radius, long Source);
+public readonly record struct NoiseEvent(long Seq, double Time, Vec3d Pos, float Radius, long Source, int Faction = 0);
 
 /// <summary>
 /// Ruidos del mundo: golpes, picar, bolas de fuego... Quien los provoca llama a Emit (posición canónica, X envuelta) y las entidades con oído los reciben
@@ -45,9 +45,10 @@ public static class AiNoise
 
     /// <param name="radius">Distancia (bloques) hasta la que se oye.</param>
     /// <param name="source">Id de la entidad que lo provoca (no se oye a sí misma); -1 = el jugador u otra cosa.</param>
-    public static void Emit(Vec3d pos, float radius, long source = -1)
+    /// <param name="faction">Si no es 0, solo lo atienden los enemigos de esa facción (gritos de alerta y de ayuda); las criaturas pacíficas lo oyen igual.</param>
+    public static void Emit(Vec3d pos, float radius, long source = -1, int faction = 0)
     {
-        Ring[_seq % Capacity] = new NoiseEvent(_seq, Now, pos, radius, source);
+        Ring[_seq % Capacity] = new NoiseEvent(_seq, Now, pos, radius, source, faction);
         _seq++;
     }
 

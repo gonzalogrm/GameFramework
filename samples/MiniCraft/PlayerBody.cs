@@ -13,10 +13,14 @@ public sealed class PlayerBody
 {
     public static readonly Vector3 Size = new(0.6f, 1.8f, 0.6f);
 
+    /// <summary>Empujón pendiente (bloques/s; Y = salto hacia arriba). Lo deja un ataque (AttackDef.Knockback) y el cuerpo lo aplica en su próxima actualización.</summary>
+    public static Vector3 PendingImpulse;
+
     private readonly WorldScale _scale;
     private readonly int _verticalChunks;
     private readonly List<Entity> _scratch = new();
     private bool _needsUnstuck;
+    private Vector3 _knock;   // empujón horizontal que se va apagando
 
     public PlayerBody(WorldScale scale, int verticalChunks)
     {
@@ -35,6 +39,8 @@ public sealed class PlayerBody
     {
         Pos = pos;
         Vel = Vector3.Zero;
+        _knock = Vector3.Zero;
+        PendingImpulse = Vector3.Zero;
         OnGround = false;
         _needsUnstuck = true;
     }
@@ -58,6 +64,13 @@ public sealed class PlayerBody
 
     public void Update(InputService input, float dt, float yaw, World<ushort> world, EntityStore entities)
     {
+        if (PendingImpulse != Vector3.Zero)   // un golpe fuerte te empuja
+        {
+            _knock += new Vector3(PendingImpulse.X, 0f, PendingImpulse.Z);
+            if (PendingImpulse.Y > 0f) { Vel.Y = PendingImpulse.Y; OnGround = false; }
+            PendingImpulse = Vector3.Zero;
+        }
+
         var fwd = new Vector3(MathF.Sin(yaw), 0, -MathF.Cos(yaw));
         var right = new Vector3(MathF.Cos(yaw), 0, MathF.Sin(yaw));
         var wish = Vector3.Zero;
@@ -70,8 +83,9 @@ public sealed class PlayerBody
 
         float speed = Flying ? (sprint ? 40f : 10f) : (sprint ? 40f : 5.5f);
         speed *= StatusEffects.PlayerSpeedFactor;
-        Vel.X = wish.X * speed;
-        Vel.Z = wish.Z * speed;
+        Vel.X = wish.X * speed + _knock.X;
+        Vel.Z = wish.Z * speed + _knock.Z;
+        _knock *= MathF.Max(0f, 1f - 5f * dt);
         if (Flying)
         {
             // En vuelo no hay gravedad: Espacio sube, Ctrl/C baja.

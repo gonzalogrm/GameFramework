@@ -80,6 +80,10 @@ public sealed class PlayerActions
         var ev = new GameEvent(GameEvents.Fireball, Amount: 3f);
         var cell = new CellCoord((int)Math.Floor(center.X), (int)Math.Floor(center.Y), (int)Math.Floor(center.Z));
         int entities = _events.Broadcast(center, 3.0, ev);
+        var burning = new List<Entity>();   // las criaturas alcanzadas siguen ardiendo unos segundos
+        _events.Entities.QueryRadius(center, 3.0, burning);
+        foreach (var b in burning)
+            if (_events.Entities.Contains(b)) StatusEffects.Apply(b, StatusKind.Burn, 1.5f, 4.0, _player);
         int blocks = BlockEvents.Broadcast(_events, _world, Blocks.Registry, cell, 2, ev);
         _message($"Bola de fuego: la procesan {entities} entidades y {blocks} bloques");
     }

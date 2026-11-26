@@ -49,6 +49,11 @@ public sealed class NpcSystem
     private GuardAi? _guards;
     private AiBrain? _brain;
     private PredatorAi? _predators;
+    private AllyAi? _allies;
+    private float _allyTimer;
+
+    /// <summary>Proyectiles de los enemigos a distancia (se actualizan aquí y los dibuja BoxRenderer.Overlay).</summary>
+    public ProjectileSystem Projectiles { get; }
 
     /// <summary>El jugador, objetivo de los enemigos. Asígnalo junto con Events para activar la IA de combate.</summary>
     public PlayerState? Player { get; set; }
@@ -64,6 +69,9 @@ public sealed class NpcSystem
         store.Deactivated += e => e.Data = null;
         store.Arrived += OnArrived;
         AiNoise.Clear();   // los ruidos de otro mundo no valen aquí
+        Projectiles = new ProjectileSystem(world);
+        BoxRenderer.Overlay = Projectiles.Draw;
+        TurretType.Ensure();   // la torreta desplegable es un tipo de entidad registrado en código
     }
 
     // ------------------------------------------------------------------ eventos del almacén
@@ -77,6 +85,7 @@ public sealed class NpcSystem
 
     private void OnArrived(Entity e)
     {
+        if (e.Tag == AllyAi.Tag) { _store.SetDestination(e, null); return; }   // el compañero espera hasta que se le dé otro destino
         if (GuardAi.IsGuard(e)) { _store.SetDestination(e, GuardAi.PatrolTarget(e, GroundY)); return; }
         if (e.TypeId == EntityTypes.Caravan && TryPickLandDestination(e.Position, 8, out var dest))
             _store.SetDestination(e, dest);
@@ -177,17 +186,27 @@ public sealed class NpcSystem
 
     public void Update(float dt, Vec3d player)
     {
-        _ai ??= new EnemyAi(_world, _scale);
+        _ai ??= new EnemyAi(_world, _scale) { Projectiles = Projectiles };
         _guards ??= new GuardAi(_store, _scale);
         _predators ??= new PredatorAi(_store, _world, _scale);
+        _allies ??= new AllyAi(_store, _scale);
         _brain ??= new AiBrain(_store, _world, _scale, WanderTarget);
         _ai.BeginFrame();
+        if ((_allyTimer += dt) >= 1f)   // los compañeros lejanos (sin chunk cargado) se dirigen a donde está el jugador
+        {
+            _allyTimer = 0f;
+            var meet = new Vec3d(_scale.WrapX(player.X), player.Y, player.Z);
+            foreach (var ally in _store.All.Where(x => x.Tag == AllyAi.Tag && x.Tier != SimulationTier.Active).ToList()) _store.SetDestination(ally, meet);
+        }
+        Projectiles.Update(dt, player, Player, Events);
+        if (Events != null) StatusEffects.Process(dt, Events, Player);   // quemaduras, venenos y caducidad de los efectos
         _scratch.Clear();
         _scratch.AddRange(_store.Active);   // copia: Move/NotifyArrived pueden cambiar el conjunto
 
         foreach (var e in _scratch)
         {
             if (e.Tier != SimulationTier.Active) continue;
+            if (SummonRules.Expired(e, _store.Time)) { _store.Remove(e); continue; }   // drones y torretas invocados duran un tiempo
             var state = e.Data as NpcState;
             if (state == null) { state = new NpcState(); e.Data = state; }
 
@@ -207,8 +226,22 @@ public sealed class NpcSystem
 
             float wishX = 0, wishZ = 0;
             // Enemigos: si el jugador está cerca los gobierna EnemyAi (A* y ataque); si no, vagan como el resto.
-            bool engaged = Player != null && Events != null && _ai!.Think(e, state, local, player, Player, Events, dt, out wishX, out wishZ);
+            bool engaged;
+            if (StatusEffects.IsStunned(e))   // aturdido: quieto y sin actuar (se interrumpe un golpe a medio preparar)
+            {
+                state.Mind.AttackPhase = 0;
+                if (state.Mind.State == AiState.Cast) { state.Mind.State = AiState.Chase; state.Mind.CastingAbility = null; }   // el aturdimiento interrumpe la habilidad
+                engaged = true;
+            }
+            else if (StatusEffects.Has(e, StatusKind.Terror))   // miedo mental: huye del jugador a la desbandada
+            {
+                TerrorFlee(e, local, player, out wishX, out wishZ);
+                engaged = true;
+            }
+            else engaged = Player != null && Events != null && _ai!.Think(e, state, local, player, Player, Events, dt, out wishX, out wishZ);
             if (!engaged && Events != null) engaged = _guards.Think(e, state, local, Events, dt, out wishX, out wishZ);
+            // Compañeros del jugador (perros...): siguen, esperan y atacan a los enemigos cercanos.
+            if (!engaged && Events != null) engaged = _allies.Think(e, state, local, player, Events, dt, out wishX, out wishZ);
             // Depredadores de la fauna: cazan herbívoros (acechan, persiguen, muerden).
             if (!engaged) engaged = _predators.Think(e, state, local, player, dt, out wishX, out wishZ);
             // Criaturas pacíficas: máquina de estados (parado, paseando, curioso, conversando, huyendo...).
@@ -255,6 +288,15 @@ public sealed class NpcSystem
             _store.Move(e, local);   // vuelve a coordenadas canónicas
         }
         _scratch.Clear();
+    }
+
+    private static void TerrorFlee(Entity e, Vec3d local, Vec3d player, out float wishX, out float wishZ)
+    {
+        double ax = local.X - player.X, az = local.Z - player.Z, len = Math.Sqrt(ax * ax + az * az);
+        if (len < 0.01) { ax = 1; az = 0; len = 1; }
+        double speed = Math.Min(e.Speed * 1.4 * StatusEffects.SpeedFactor(e), MaxActiveSpeed);
+        wishX = (float)(ax / len * speed);
+        wishZ = (float)(az / len * speed);
     }
 
     private bool ColumnLoaded(Vec3d local)

@@ -58,6 +58,22 @@ internal sealed class AiMind
     // Enemigos (EnemyAi): si ve al jugador ahora y la vida del último frame (para notar que le han hecho daño).
     public bool SeesPlayer;
     public float LastHp = -1f;
+
+    // Ataque en curso (AttackDef): 0 listo, 1 preparando el golpe (WindTimer) con la dirección fijada (AimX, AimZ).
+    public int AttackPhase;   // 2 = preparando una habilidad (AbilityDef)
+    public float WindTimer, AimX, AimZ;
+
+    // Habilidad en preparación y enfriamientos de las del tipo (AbilityCatalog).
+    public AbilityDef? CastingAbility;
+    public float[]? AbilityCd;
+
+    // Mutaciones: regeneración (RegenTimer) y salto (LeapTime en el aire, LeapCd de enfriamiento).
+    public float RegenTimer, LeapTime, LeapCd;
+
+    // Grupo (EnemyAi): aliados de su facción cerca, si es el jefe o hay uno cerca y por qué flanco rodea (-1, 0, 1).
+    public float GroupTick;
+    public int AllyCount, Flank;
+    public bool IsLeader, LeaderNear;
 }
 
 /// <summary>
@@ -87,7 +103,7 @@ internal sealed class AiBrain
 
     public static bool Applies(Entity e) =>
         e.Speed > 0.1 && e.TypeId != EntityTypes.Caravan && e.Prototype is { } p && p.Is(EntityTypes.Creature) &&
-        !p.Is(EntityTypes.EnemyProto) && !p.HasComponent("container") && !GuardAi.IsGuard(e);
+        !p.Is(EntityTypes.EnemyProto) && !p.HasComponent("container") && !GuardAi.IsGuard(e) && e.Tag != AllyAi.Tag;
 
     private static bool IsWild(Entity e) => e.Def != null && e.Def.Name.StartsWith("fauna_", StringComparison.Ordinal);
 

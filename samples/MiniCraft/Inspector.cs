@@ -18,6 +18,7 @@ public static class Inspector
         var sb = new StringBuilder();
         sb.Append("ENTIDAD #").Append(e.Id).Append("   ").AppendLine(e.Prototype?.ChainName ?? e.Def?.Name ?? "(sin tipo)");
         sb.Append("Simulacion: ").AppendLine(e.Tier.ToString());
+        if (Mutations.Of(e) != Mutation.None) sb.AppendLine("Mutaciones: " + Mutations.Describe(Mutations.Of(e)));
         if (e.Data is NpcSystem.NpcState { Mind.Ready: true } ns)
         {
             var m = ns.Mind;
@@ -25,6 +26,9 @@ public static class Inspector
                 $"Estado IA: {AiStates.Title(m.State)} ({m.StateTime:0.0}s)  aburrimiento {m.Boredom:0.00}"));
             sb.AppendLine(string.Create(CultureInfo.InvariantCulture,
                 $"Personalidad: curiosidad {m.Curiosity:0.00}, sociable {m.Sociability:0.00}, valor {m.Courage:0.00}, pereza {m.Laziness:0.00}"));
+            if (m.AllyCount > 0)
+                sb.AppendLine(string.Create(CultureInfo.InvariantCulture,
+                    $"Grupo ({Factions.Name(Factions.Of(e))}): {m.AllyCount} aliados cerca, {(m.IsLeader ? "es el lider" : "sigue a un lider")}, flanco {m.Flank}"));
             if (m.HasHome)
             {
                 double hx = scale.DeltaX(e.Position.X, m.Home.X), hz = m.Home.Z - e.Position.Z;

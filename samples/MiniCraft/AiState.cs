@@ -6,7 +6,7 @@ namespace MiniCraft;
 public enum AiState
 {
     // Calma
-    Idle, Wander, Rest, Graze, Bored, Curious, Social, Sleep, Return, Patrol,
+    Idle, Wander, Rest, Graze, Bored, Curious, Social, Sleep, Return, Patrol, Follow,
     // Alerta y miedo
     Alert, Flee, Fear,
     // Combate (parches 40+)
@@ -27,6 +27,7 @@ public static class AiStates
         AiState.Sleep => "durmiendo",
         AiState.Return => "volviendo",
         AiState.Patrol => "patrullando",
+        AiState.Follow => "siguiendo",
         AiState.Alert => "alerta",
         AiState.Flee => "huyendo",
         AiState.Fear => "con miedo",

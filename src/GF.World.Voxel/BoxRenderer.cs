@@ -20,6 +20,9 @@ public sealed class BoxRenderer : IDisposable
 {
     private sealed record Entry(Texture2D Texture, float Aspect);
 
+    /// <summary>Gancho opcional del juego: se invoca al final de Draw, tras las entidades (p. ej. para dibujar proyectiles). Recibe la cámara y el dispositivo.</summary>
+    public static Action<ICamera3D, GraphicsDevice>? Overlay { get; set; }
+
     private readonly GraphicsDevice _device;
     private readonly WorldScale _scale;
     private readonly AlphaTestEffect _effect;
@@ -105,6 +108,8 @@ public sealed class BoxRenderer : IDisposable
             _effect.CurrentTechnique.Passes[0].Apply();
             _device.DrawUserIndexedPrimitives(PrimitiveType.TriangleList, _quad, 0, 4, _idx, 0, 2);
         }
+
+        Overlay?.Invoke(camera, _device);
     }
 
     public void Dispose()
