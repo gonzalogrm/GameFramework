@@ -9,7 +9,11 @@ namespace GF.World.Voxel;
 /// <param name="Position">Centro de los pies, en coordenadas canónicas del mundo (X en [0, ancho)).</param>
 /// <param name="Size">Ancho, alto y fondo de la entidad: de ahí sale la silueta de su sprite (ver CreatureSprites).</param>
 /// <param name="Color">Color de la entidad (ya con su luz): tiñe el sprite.</param>
-public readonly record struct EntityBox(Vec3d Position, Vector3 Size, Color Color);
+/// <param name="Lean">Inclinación: desplaza la parte alta del sprite de lado, en fracción de su altura (0 = recto).</param>
+/// <param name="ScaleX">Escala de la anchura (1 = normal).</param>
+/// <param name="ScaleY">Escala de la altura (1 = normal): menos = agachado, más = estirado.</param>
+/// <param name="Hop">Elevación sobre el suelo, en bloques.</param>
+public readonly record struct EntityBox(Vec3d Position, Vector3 Size, Color Color, float Lean = 0f, float ScaleX = 1f, float ScaleY = 1f, float Hop = 0f);
 
 /// <summary>
 /// Dibuja las entidades como SPRITES con billboard (siempre de cara a la cámara, girando solo alrededor del eje vertical), al estilo roguelike, con origen flotante.
@@ -89,19 +93,21 @@ public sealed class BoxRenderer : IDisposable
         foreach (var b in boxes)
         {
             var sprite = GetSprite(b.Size);
-            float height = b.Size.Y, width = height * sprite.Aspect;
+            float baseHeight = b.Size.Y;
+            float height = baseHeight * b.ScaleY, width = baseHeight * sprite.Aspect * b.ScaleX;
             float bob = MathF.Sin(time + (float)(b.Position.X * 3.1 + b.Position.Z * 1.7)) * BobAmount * height;
             var bottom = new Vector3(
                 (float)_scale.DeltaX(origin.X, b.Position.X),
-                (float)(b.Position.Y - origin.Y) + bob,
+                (float)(b.Position.Y - origin.Y) + bob + b.Hop,
                 (float)(b.Position.Z - origin.Z));
             var half = right * (width * 0.5f);
             var up = new Vector3(0f, height, 0f);
+            var lean = right * (b.Lean * height);
 
             _quad[0] = new VertexPositionTexture(bottom - half, new Vector2(0f, 1f));
             _quad[1] = new VertexPositionTexture(bottom + half, new Vector2(1f, 1f));
-            _quad[2] = new VertexPositionTexture(bottom + half + up, new Vector2(1f, 0f));
-            _quad[3] = new VertexPositionTexture(bottom - half + up, new Vector2(0f, 0f));
+            _quad[2] = new VertexPositionTexture(bottom + half + up + lean, new Vector2(1f, 0f));
+            _quad[3] = new VertexPositionTexture(bottom - half + up + lean, new Vector2(0f, 0f));
 
             _effect.Texture = sprite.Texture;
             _effect.DiffuseColor = b.Color.ToVector3();

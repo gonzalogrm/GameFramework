@@ -81,6 +81,7 @@ internal sealed class EnemyAi
 
         var m = st.Mind;
         if (!m.Ready) Init(e, m);
+        if (m.GiveUp) { m.GiveUp = false; if (m.State == AiState.Search || m.State == AiState.Retreat) Go(m, st, AiState.Patrol, 0f); }   // atascado: abandona la búsqueda
         m.StateTime += dt;
         m.Timer -= dt;
         m.SocialCooldown -= dt;   // enfriamiento de la retirada
@@ -237,25 +238,31 @@ internal sealed class EnemyAi
                     {
                         m.AttackPhase = 0;
                         st.AttackCooldown = e.GetFloat("attack_cooldown") * atk.CooldownMult;
+                        m.StrikeAt = AiNoise.Now;   // retroceso al disparar
                         FireVolley(e, atk, local, player);
                     }
                     return true;
                 }
-                if (st.AttackCooldown <= 0f) { m.AttackPhase = 1; m.WindTimer = MathF.Max(0.05f, atk.Windup); return true; }
+                if (st.AttackCooldown <= 0f)
+                {
+                    double aimLen = Math.Max(0.01, dist);   // el láser apunta a donde estás ahora; el disparo sale hacia donde estés al terminar
+                    m.AimX = (float)(dx / aimLen); m.AimZ = (float)(dz / aimLen); m.AimDist = (float)aimLen;
+                    m.AttackPhase = 1;
+                    m.WindTimer = MathF.Max(0.05f, atk.Windup);
+                    return true;
+                }
 
                 double len = Math.Max(0.01, dist);
                 if (dist < atk.KeepDistance)   // el jugador se acerca: retrocede
                 {
                     double sp = Math.Min(e.Speed * 0.9 * StatusEffects.SpeedFactor(e), MaxSpeed);
-                    wishX = (float)(-dx / len * sp);
-                    wishZ = (float)(-dz / len * sp);
+                    if (Steering.Pick(_world, _table, local, -dx / len, -dz / len, out double bx, out double bz)) { wishX = (float)(bx * sp); wishZ = (float)(bz * sp); }
                 }
                 else   // se desplaza de lado para ser un blanco menos fácil
                 {
                     double side = (((int)(m.StateTime / 2.5f) + (int)(e.Id & 1L)) & 1) == 0 ? 1.0 : -1.0;
                     double sp = Math.Min(e.Speed * 0.5 * StatusEffects.SpeedFactor(e), MaxSpeed);
-                    wishX = (float)(-dz / len * side * sp);
-                    wishZ = (float)(dx / len * side * sp);
+                    if (Steering.Pick(_world, _table, local, -dz / len * side, dx / len * side, out double sx, out double sz)) { wishX = (float)(sx * sp); wishZ = (float)(sz * sp); }
                 }
                 return true;
             }
@@ -296,8 +303,7 @@ internal sealed class EnemyAi
             {
                 double len = Math.Max(0.01, dist);
                 double speed = Math.Min(e.Speed * 1.2 * StatusEffects.SpeedFactor(e), MaxSpeed);
-                wishX = (float)(-dx / len * speed);
-                wishZ = (float)(-dz / len * speed);
+                if (Steering.Pick(_world, _table, local, -dx / len, -dz / len, out double rx, out double rz)) { wishX = (float)(rx * speed); wishZ = (float)(rz * speed); }   // se retira por donde hay paso
                 return true;
             }
 
@@ -311,7 +317,12 @@ internal sealed class EnemyAi
     {
         double dx = player.X - local.X, dz = player.Z - local.Z, dy = player.Y - local.Y;
         double dist = Math.Sqrt(dx * dx + dz * dz);
-        if (atk.Kind == AttackKind.Area) AiNoise.Emit(e.Position, 14f, e.Id);   // el impacto se oye
+        m.StrikeAt = AiNoise.Now;   // animación: se estira al golpear
+        if (atk.Kind == AttackKind.Area)
+        {
+            AiNoise.Emit(e.Position, 14f, e.Id);   // el impacto se oye
+            VisualFx.Ring(local, new Color(200, 170, 120), atk.Radius, 24);   // onda de polvo
+        }
 
         bool hit = atk.Kind switch
         {
@@ -409,6 +420,18 @@ internal sealed class EnemyAi
         var a = m.CastingAbility;
         m.CastingAbility = null;
         if (a == null) return;
+        m.StrikeAt = AiNoise.Now;
+        var fxColor = a.Kind switch
+        {
+            AbilityKind.Shield => new Color(90, 170, 255),
+            AbilityKind.Emp => new Color(80, 255, 230),
+            AbilityKind.Push => new Color(200, 120, 255),
+            AbilityKind.Mind => new Color(190, 90, 255),
+            AbilityKind.Heal => new Color(90, 255, 140),
+            _ => new Color(120, 200, 255),
+        };
+        VisualFx.Burst(local + new Vec3d(0, 1.0, 0), fxColor, 16, 3.5f, 2.5f, 0.12f, 0.6f);
+        if (a.Kind is AbilityKind.Emp or AbilityKind.Push) VisualFx.Ring(local, fxColor, a.Radius, 28);
         double dx = player.X - local.X, dz = player.Z - local.Z, dy = player.Y - local.Y;
         double dist = Math.Sqrt(dx * dx + dz * dz);
 
@@ -553,6 +576,14 @@ internal sealed class EnemyAi
                 tx = w.X + 0.5; tz = w.Z + 0.5;
                 break;
             }
+        }
+
+        // Sin camino hasta la meta (el A* se acabó lejos de ella, o ni empezó) y con un obstáculo delante: espera a replanificar en vez de empujar contra la pared.
+        bool exhausted = st.Path == null || st.PathIndex >= st.Path.Count;
+        if (exhausted)
+        {
+            double gx = goal.X - local.X, gz = goal.Z - local.Z;
+            if (gx * gx + gz * gz > 6.25 && !Steering.Open(_world, _table, local, gx, gz)) return;
         }
 
         double mx = tx - local.X, mz = tz - local.Z, len = Math.Sqrt(mx * mx + mz * mz);

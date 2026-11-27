@@ -63,6 +63,7 @@ public sealed class ProjectileSystem : IDisposable
         if (_shots.Count >= MaxShots || dir.LengthSquared() < 1e-8f) return;
         var def = ProjectileDefs.Get(type);
         dir.Normalize();
+        VisualFx.Burst(origin, def.Color, 4, 2.5f, 0.3f, 0.1f, 0.25f);   // fogonazo
         _shots.Add(new Shot { Pos = origin, Vel = dir * def.Speed, Life = def.Life, Type = type, Damage = damage, Source = source,
             Effect = effect, EffectAmount = effectAmount, EffectSeconds = effectSeconds });
     }
@@ -84,11 +85,13 @@ public sealed class ProjectileSystem : IDisposable
                 s.Pos = new Vec3d(s.Pos.X + s.Vel.X * sdt, s.Pos.Y + s.Vel.Y * sdt, s.Pos.Z + s.Vel.Z * sdt);
 
                 var cell = new CellCoord(IntMath.FloorToInt(s.Pos.X), IntMath.FloorToInt(s.Pos.Y), IntMath.FloorToInt(s.Pos.Z));
-                if (_world.GetChunk(_world.Shape.ToChunk(cell)) == null || _table.Defs[_world.GetCell(cell)].Solid) { dead = true; break; }
+                if (_world.GetChunk(_world.Shape.ToChunk(cell)) == null || _table.Defs[_world.GetCell(cell)].Solid)
+                { VisualFx.Burst(s.Pos, def.Color, 5, 3f, 1f, 0.1f, 0.35f); dead = true; break; }
 
                 if (target != null && hub != null && target.Hp > 0f && HitsPlayer(s.Pos, player, def.Size))
                 {
                     hub.Send(target, new GameEvent(GameEvents.Melee, s.Source, s.Damage));
+                    VisualFx.Burst(s.Pos, def.Color, 8, 4f, 1.5f, 0.11f, 0.4f);
                     if (s.Effect is { } fx) StatusEffects.ApplyPlayer(fx, s.EffectAmount, s.EffectSeconds, s.Source);
                     dead = true;
                 }

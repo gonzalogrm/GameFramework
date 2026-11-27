@@ -53,6 +53,7 @@ public static class GameEvents
     {
         // Los componentes de lo que lleva equipado reciben el evento (espinas...). Después, el escudo absorbe y la armadura que lleve puesta resta daño (mínimo 0,5).
         ItemBehaviors.OnHolderEvent(e, ev, hub);
+        if (e.Data is NpcSystem.NpcState hit) hit.Mind.HurtAt = AiNoise.Now;   // flash al ser herido
         float incoming = StatusEffects.Absorb(e, ev.Amount);
         if (incoming <= 0f) return;   // el escudo lo absorbió entero
         // Mutaciones: espinas (devuelve daño a quien lo golpea) y sangre ácida (quema al jugador que lo golpea cuerpo a cuerpo).

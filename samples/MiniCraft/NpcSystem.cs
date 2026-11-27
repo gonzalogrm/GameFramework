@@ -30,6 +30,9 @@ public sealed class NpcSystem
         public float ThinkTimer;   // tick de los componentes de lo que lleva equipado
         /// <summary>Estado y memoria de la IA de estados (AiBrain).</summary>
         public AiMind Mind = new();
+        // Atasco: quiere avanzar y no se mueve (StuckTimer); entonces rodea el obstáculo de lado (AvoidTimer, AvoidSide).
+        public float StuckTimer, AvoidTimer, SinceStuck;
+        public int AvoidSide = 1;
     }
 
     private const double MaxActiveSpeed = 10.0;   // por encima, la física por pasos atravesaría bloques
@@ -55,6 +58,9 @@ public sealed class NpcSystem
     /// <summary>Proyectiles de los enemigos a distancia (se actualizan aquí y los dibuja BoxRenderer.Overlay).</summary>
     public ProjectileSystem Projectiles { get; }
 
+    /// <summary>Efectos visuales del combate (marcas de aviso, partículas); dibuja también los proyectiles.</summary>
+    public VisualFx Fx { get; }
+
     /// <summary>El jugador, objetivo de los enemigos. Asígnalo junto con Events para activar la IA de combate.</summary>
     public PlayerState? Player { get; set; }
     public EventHub? Events { get; set; }
@@ -70,7 +76,8 @@ public sealed class NpcSystem
         store.Arrived += OnArrived;
         AiNoise.Clear();   // los ruidos de otro mundo no valen aquí
         Projectiles = new ProjectileSystem(world);
-        BoxRenderer.Overlay = Projectiles.Draw;
+        Fx = new VisualFx(store, scale, Projectiles);
+        BoxRenderer.Overlay = Fx.Draw;
         TurretType.Ensure();   // la torreta desplegable es un tipo de entidad registrado en código
     }
 
@@ -199,6 +206,7 @@ public sealed class NpcSystem
             foreach (var ally in _store.All.Where(x => x.Tag == AllyAi.Tag && x.Tier != SimulationTier.Active).ToList()) _store.SetDestination(ally, meet);
         }
         Projectiles.Update(dt, player, Player, Events);
+        Fx.Update(dt, player);
         if (Events != null) StatusEffects.Process(dt, Events, Player);   // quemaduras, venenos y caducidad de los efectos
         _scratch.Clear();
         _scratch.AddRange(_store.Active);   // copia: Move/NotifyArrived pueden cambiar el conjunto
@@ -260,15 +268,45 @@ public sealed class NpcSystem
                 }
             }
 
+            if (state.AvoidTimer > 0f)   // se atascó hace un momento: rodea el obstáculo andando de lado
+            {
+                state.AvoidTimer -= dt;
+                (wishX, wishZ) = (-wishZ * state.AvoidSide, wishX * state.AvoidSide);
+            }
             state.Vel.X = wishX;
             state.Vel.Z = wishZ;
             state.Vel.Y -= 28f * dt;
 
+            var before = local;
             var delta = new Vec3d(state.Vel.X * dt, state.Vel.Y * dt, state.Vel.Z * dt);
-            local = VoxelPhysics.MoveAndCollide(_world, Blocks.Registry, local, size, delta, out var flags);
+            // Escalón automático de 1 bloque al andar: ya no saltan sin parar contra cualquier pared (solo suben lo que se puede subir).
+            local = VoxelPhysics.MoveAndCollide(_world, Blocks.Registry, local, size, delta, out var flags, state.OnGround ? 1.0 : 0.0);
             state.OnGround = (flags & CollisionFlags.Ground) != 0;
             if ((flags & CollisionFlags.Y) != 0) state.Vel.Y = 0;
-            if ((flags & (CollisionFlags.X | CollisionFlags.Z)) != 0 && state.OnGround) state.Vel.Y = 8f;   // saltar obstáculos
+
+            // Atasco: quiere avanzar y no se mueve (lejos del jugador, que sí empuja a los que le rodean).
+            state.SinceStuck += dt;
+            double wishLen = Math.Sqrt(wishX * wishX + wishZ * wishZ);
+            double moved = Math.Sqrt((local.X - before.X) * (local.X - before.X) + (local.Z - before.Z) * (local.Z - before.Z));
+            double sdx = local.X - player.X, sdz = local.Z - player.Z;
+            if (wishLen > 0.5 && moved < wishLen * dt * 0.25 && sdx * sdx + sdz * sdz > 4.0) state.StuckTimer += dt;
+            else state.StuckTimer = Math.Max(0f, state.StuckTimer - dt * 2f);
+            if (state.StuckTimer > 0.8f)
+            {
+                state.StuckTimer = 0f;
+                state.Path = null;
+                state.RepathTimer = 0f;
+                state.AvoidTimer = 0.7f;
+                state.AvoidSide = _rng.Next(2) == 0 ? 1 : -1;
+                if (state.SinceStuck > 6f) state.Mind.StuckCount = 0;
+                state.SinceStuck = 0f;
+                if (++state.Mind.StuckCount >= 3)   // tres atascos seguidos: cambia de destino y la IA abandona el objetivo
+                {
+                    state.Mind.StuckCount = 0;
+                    state.Mind.GiveUp = true;
+                    if (e.Destination != null) _store.SetDestination(e, WanderTarget(e.Position));
+                }
+            }
 
             // Solidez: ni se atraviesan entre sí ni atraviesan al jugador (que es el 'obstáculo' extra, en el mismo marco local).
             var pushed = EntityCollision.PushOut(_store, _scale, local, def.Width, def.Height, e, _collisionScratch, out bool onEntity, player);
@@ -290,13 +328,15 @@ public sealed class NpcSystem
         _scratch.Clear();
     }
 
-    private static void TerrorFlee(Entity e, Vec3d local, Vec3d player, out float wishX, out float wishZ)
+    private void TerrorFlee(Entity e, Vec3d local, Vec3d player, out float wishX, out float wishZ)
     {
+        wishX = wishZ = 0f;
         double ax = local.X - player.X, az = local.Z - player.Z, len = Math.Sqrt(ax * ax + az * az);
         if (len < 0.01) { ax = 1; az = 0; len = 1; }
         double speed = Math.Min(e.Speed * 1.4 * StatusEffects.SpeedFactor(e), MaxActiveSpeed);
-        wishX = (float)(ax / len * speed);
-        wishZ = (float)(az / len * speed);
+        if (!Steering.Pick(_world, Blocks.Registry.GetTable(), local, ax / len, az / len, out double ox, out double oz)) return;   // acorralado: se queda paralizado
+        wishX = (float)(ox * speed);
+        wishZ = (float)(oz * speed);
     }
 
     private bool ColumnLoaded(Vec3d local)

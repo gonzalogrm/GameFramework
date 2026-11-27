@@ -74,6 +74,14 @@ internal sealed class AiMind
     public float GroupTick;
     public int AllyCount, Flank;
     public bool IsLeader, LeaderNear;
+
+    // Atasco (NpcSystem): tras varios intentos seguidos sin avanzar, la IA abandona su objetivo actual.
+    public bool GiveUp;
+    public int StuckCount;
+
+    // Animación y aviso visual: cuándo golpeó/disparó y cuándo lo hirieron por última vez (AiNoise.Now), y a qué distancia apunta su disparo.
+    public double StrikeAt, HurtAt;
+    public float AimDist;
 }
 
 /// <summary>
@@ -121,6 +129,11 @@ internal sealed class AiBrain
         if (!Applies(e)) return false;
         var m = st.Mind;
         if (!m.Ready) Init(e, m);
+        if (m.GiveUp)   // atascado varias veces: deja de intentar llegar a donde iba
+        {
+            m.GiveUp = false;
+            if (m.State is AiState.Wander or AiState.Bored or AiState.Curious or AiState.Social or AiState.Return or AiState.Search) Enter(m, AiState.Idle, Rnd(2f, 5f));
+        }
 
         m.StateTime += dt;
         m.CuriosityCooldown -= dt;
@@ -481,7 +494,8 @@ internal sealed class AiBrain
                 ax /= len; az /= len;
                 double side = (e.Id & 1) == 0 ? 0.35 : -0.35;   // se desvía un poco para no quedar arrinconado
                 double rx = ax - az * side, rz = az + ax * side, rl = Math.Sqrt(rx * rx + rz * rz);
-                tx = rx / rl; tz = rz / rl; speedFactor = 1.5;
+                // Huye por donde se pueda: si está acorralado, se agazapa en vez de empujar contra la pared.
+                if (Steering.Pick(_world, _table, local, rx / rl, rz / rl, out double fox, out double foz)) { tx = fox; tz = foz; speedFactor = 1.5; }
                 break;
             }
             case AiState.Wander:
@@ -489,7 +503,8 @@ internal sealed class AiBrain
                 if (!m.HasGoal) { Enter(m, AiState.Idle, 2f); break; }
                 double gx = _scale.DeltaX(local.X, m.Goal.X), gz = m.Goal.Z - local.Z, len = Math.Sqrt(gx * gx + gz * gz);
                 if (len < 1.5) { m.Boredom *= 0.5f; Enter(m, AiState.Idle, Rnd(3f, 8f)); break; }
-                tx = gx / len; tz = gz / len; speedFactor = 0.6;
+                if (Steering.Pick(_world, _table, local, gx / len, gz / len, out double wox, out double woz)) { tx = wox; tz = woz; speedFactor = 0.6; }
+                else Enter(m, AiState.Idle, Rnd(2f, 5f));   // camino tapado: renuncia al paseo
                 break;
             }
             case AiState.Bored:
