@@ -32,6 +32,8 @@
     <Content Include="entitytypes.json" CopyToOutputDirectory="PreserveNewest" />
     <!-- Objetos: armas, armaduras, pociones, comida... -->
     <Content Include="items.json" CopyToOutputDirectory="PreserveNewest" />
+    <!-- IA de combate: ataques, habilidades, facciones, mutaciones, proyectiles -->
+    <Content Include="ai.json" CopyToOutputDirectory="PreserveNewest" />
     <!-- Tamaños de los sprites en bloques (no es contenido compilado: se copia tal cual a Content/sprites/) -->
     <None Include="Content\sprites\sprites.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

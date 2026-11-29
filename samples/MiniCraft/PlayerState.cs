@@ -18,6 +18,9 @@ public sealed class PlayerState : IEventReceiver, IInventoryHolder
     public float SecondsSinceHurt { get; set; } = 99f;
     /// <summary>Segundos de invulnerabilidad que quedan (tras reaparecer).</summary>
     public float GraceSeconds { get; set; }
+    /// <summary>Energía para las habilidades (PlayerAbilities): se regenera sola. No se guarda: cada partida empieza con la energía llena.</summary>
+    public float MaxEnergy { get; set; } = 100f;
+    public float Energy { get; set; } = 100f;
 
     // Tamaño del inventario, ranuras y equipo inicial: los define el tipo "player" de entitytypes.json.
     public Inventory Inventory { get; } = new(EntityTypes.PlayerInfo.InventorySize);
@@ -30,12 +33,33 @@ public sealed class PlayerState : IEventReceiver, IInventoryHolder
     /// <summary>Daño de un golpe: 1 con los puños, más el de lo que lleve en la mano.</summary>
     public float AttackPower => 1f + Combat.Attack(this);
 
-    /// <summary>Con lo que empieza una partida nueva: el inventario y el equipamiento del tipo "player" del JSON.</summary>
+    /// <summary>Con lo que empieza una partida nueva: el inventario y el equipamiento del tipo "player" del JSON, más las armas a distancia.</summary>
     public void GiveStarterKit()
     {
         Inventory.Clear();
         EntityTypes.PlayerInfo.Loadout.FillInventory(Inventory);
         EntityTypes.PlayerInfo.Loadout.FillEquipment(Equipment);
+        EnsureRangedKit();
+    }
+
+    /// <summary>Da el arco, la pistola de plasma y su munición si el personaje aún no los tiene (también en partidas anteriores a su existencia).</summary>
+    public void EnsureRangedKit()
+    {
+        var defs = ItemTypes.Registry;
+        bool Has(ushort id)
+        {
+            if (Inventory.CountOf(id) > 0) return true;
+            for (int s = 0; s < Equipment.SlotCount; s++) if (Equipment.Get(s) == id) return true;
+            return false;
+        }
+        void Give(string weapon, string ammo, int count)
+        {
+            if (!defs.TryGetId(weapon, out ushort w) || !defs.TryGetId(ammo, out ushort a) || Has(w)) return;
+            Inventory.Add(defs, w, 1);
+            Inventory.Add(defs, a, count);
+        }
+        Give("short_bow", "arrow", 30);
+        Give("plasma_pistol", "energy_cell", 20);
     }
 
     /// <summary>Usa un consumible del inventario. Devuelve el mensaje, o null si no se pudo (no es consumible o no tendría efecto).</summary>
@@ -87,6 +111,7 @@ public sealed class PlayerState : IEventReceiver, IInventoryHolder
         Hp = save.Hp > 0f ? Math.Min(save.Hp, MaxHp) : MaxHp;
         Inventory.Import(save.Inventory, ItemTypes.Registry);
         Equipment.Import(save.Gear, ItemTypes.Registry);
+        EnsureRangedKit();
     }
 }
 

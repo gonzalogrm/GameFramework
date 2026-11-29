@@ -105,6 +105,7 @@ internal sealed class EnemyAi
 
         // Percepción: alcance (reducido por la niebla) y línea de visión (cada 0,2 s).
         double aggro = e.GetFloat("aggro");
+        if (PlayerBody.IsCrouching) aggro *= 0.55;   // agachado se te ve desde mucho menos lejos
         if (dist <= aggro && dist > 1.2 && Visibility is { } sight)
             aggro *= sight(local + new Vec3d(0, 1.4, 0), player + new Vec3d(0, 1.4, 0));
         bool inRange = alive && dist <= aggro && Math.Abs(dy) <= 10.0;
@@ -541,7 +542,7 @@ internal sealed class EnemyAi
         for (long i = Math.Max(m.NoiseSeq, seq - AiNoise.Capacity); i < seq; i++)
         {
             if (!AiNoise.TryGet(i, out var n) || AiNoise.Now - n.Time > 2.0 || n.Source == e.Id) continue;
-            if (n.Faction != 0 && n.Faction != myFaction) continue;   // un grito de otra facción no va con él
+            if (n.Faction > 0 && n.Faction != myFaction) continue;   // un grito de otra facción no va con él
             double dx = _scale.DeltaX(e.Position.X, n.Pos.X), dz = n.Pos.Z - e.Position.Z;
             double d = Math.Sqrt(dx * dx + dz * dz);
             if (d > n.Radius || Math.Abs(n.Pos.Y - e.Position.Y) > 20.0 || d >= best) continue;

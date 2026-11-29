@@ -3,30 +3,41 @@ using GF.World.Entities;
 namespace MiniCraft;
 
 /// <summary>
-/// Facciones de los enemigos (por tipo). Los de una misma facción se pasan la voz: el grito de alerta y la petición de ayuda solo los atiende su facción
+/// Facciones de los enemigos (por tipo; se definen en ai.json). Los de una misma facción se pasan la voz: el grito de alerta y la petición de ayuda solo los atiende su facción
 /// (los ruidos sin facción, como un golpe o una explosión, los oye todo el mundo). 0 = sin facción.
 /// </summary>
 public static class Factions
 {
-    public static int Of(Entity e) => e.Def?.Name switch
-    {
-        "zombie" or "revenant" or "urn_wraith" or "star_wraith" or "phantom" => 1,
-        "bandit" or "raider" => 2,
-        "sentinel" or "robot" or "drone_guard" or "turret" => 3,
-        "mutant" => 4,
-        "temple_guardian" or "royal_guard" or "golem" => 5,
-        "ogre" => 6,
-        _ => 0,
-    };
+    private static Dictionary<string, int> _byType = new();
+    private static Dictionary<int, string> _titles = new();
 
-    public static string Name(int faction) => faction switch
+    static Factions() => Configure(new[]
     {
-        1 => "no muertos",
-        2 => "saqueadores",
-        3 => "maquinas",
-        4 => "mutantes",
-        5 => "guardianes",
-        6 => "ogros",
-        _ => "ninguna",
-    };
+        ("no muertos", new[] { "zombie", "revenant", "urn_wraith", "star_wraith", "phantom" }),
+        ("saqueadores", new[] { "bandit", "raider" }),
+        ("maquinas", new[] { "sentinel", "robot", "drone_guard", "turret" }),
+        ("mutantes", new[] { "mutant" }),
+        ("guardianes", new[] { "temple_guardian", "royal_guard", "golem" }),
+        ("ogros", new[] { "ogre" }),
+    });
+
+    /// <summary>Sustituye las facciones: la número 1 es la primera de la lista, etc.</summary>
+    public static void Configure(IEnumerable<(string Title, string[] Types)> factions)
+    {
+        var byType = new Dictionary<string, int>();
+        var titles = new Dictionary<int, string>();
+        int id = 0;
+        foreach (var (title, types) in factions)
+        {
+            id++;
+            titles[id] = title;
+            foreach (var type in types) byType[type] = id;
+        }
+        _byType = byType;
+        _titles = titles;
+    }
+
+    public static int Of(Entity e) => e.Def != null && _byType.TryGetValue(e.Def.Name, out int f) ? f : 0;
+
+    public static string Name(int faction) => _titles.TryGetValue(faction, out var t) ? t : "ninguna";
 }

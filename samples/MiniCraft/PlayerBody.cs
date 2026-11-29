@@ -16,6 +16,11 @@ public sealed class PlayerBody
     /// <summary>Empujón pendiente (bloques/s; Y = salto hacia arriba). Lo deja un ataque (AttackDef.Knockback) y el cuerpo lo aplica en su próxima actualización.</summary>
     public static Vector3 PendingImpulse;
 
+    /// <summary>Telemetría del último frame (la leen la IA y el sigilo): agachado, corriendo, velocidad de marcha deseada y posición de los pies.</summary>
+    public static bool IsCrouching, IsSprinting;
+    public static float MoveSpeed;
+    public static Vec3d LastPosition;
+
     private readonly WorldScale _scale;
     private readonly int _verticalChunks;
     private readonly List<Entity> _scratch = new();
@@ -79,10 +84,14 @@ public sealed class PlayerBody
         if (input.IsDown("Right")) wish += right;
         if (input.IsDown("Left")) wish -= right;
         if (wish != Vector3.Zero) wish.Normalize();
-        bool sprint = input.IsDown("Sprint");
+        bool crouch = !Flying && input.IsDown("Descend");   // Ctrl o C en el suelo: agacharse (sigilo)
+        bool sprint = input.IsDown("Sprint") && !crouch;
 
-        float speed = Flying ? (sprint ? 40f : 10f) : (sprint ? 40f : 5.5f);
+        float speed = Flying ? (sprint ? 40f : 10f) : (sprint ? 40f : crouch ? 2.4f : 5.5f);
         speed *= StatusEffects.PlayerSpeedFactor;
+        IsCrouching = crouch;
+        IsSprinting = sprint && !Flying && wish != Vector3.Zero;
+        MoveSpeed = Flying || wish == Vector3.Zero ? 0f : speed;
         Vel.X = wish.X * speed + _knock.X;
         Vel.Z = wish.Z * speed + _knock.Z;
         _knock *= MathF.Max(0f, 1f - 5f * dt);
@@ -126,5 +135,6 @@ public sealed class PlayerBody
 
         // Mundo cilíndrico: X se envuelve; Z termina en los polos.
         Pos = Pos with { X = _scale.WrapX(Pos.X), Z = Math.Clamp(Pos.Z, 0.5, _scale.HeightBlocks - 0.5) };
+        LastPosition = Pos;
     }
 }

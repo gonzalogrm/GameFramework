@@ -37,6 +37,9 @@ public sealed class FirstPersonCamera : ICamera3D
 {
     private const float PitchLimit = MathHelper.PiOver2 - 0.02f;
 
+    /// <summary>La última cámara en primera persona actualizada (SetViewport se llama cada frame): permite a sistemas del juego saber dónde mira el jugador sin pasar por la escena.</summary>
+    public static FirstPersonCamera? Latest { get; private set; }
+
     public Vec3d Position { get; set; }
     public float Yaw { get; set; }
     public float Pitch { get; set; }
@@ -71,7 +74,12 @@ public sealed class FirstPersonCamera : ICamera3D
         Pitch = MathHelper.Clamp(Pitch - deltaY * sensitivity, -PitchLimit, PitchLimit);
     }
 
-    public void SetViewport(Viewport vp) => AspectRatio = vp.AspectRatio;
+    public void SetViewport(Viewport vp)
+    {
+        AspectRatio = vp.AspectRatio;
+        Latest = this;
+    }
+
     public void Update(GameTime gameTime) { }
 }
 

@@ -1,0 +1,73 @@
+// IA de combate de MiniCraft: ataques, habilidades, facciones, mutaciones, proyectiles y duracion de lo invocado. Se carga al arrancar (AiData.Load).
+// Cada seccion es opcional: la que falte usa los valores por defecto del codigo. Los nombres de tipo son los de entitytypes.json.
+//
+//   attacks     por tipo de enemigo (los que no aparecen golpean cuerpo a cuerpo, sin preparacion):
+//                 kind          melee | cone | area | ranged
+//                 range         alcance (melee, cone), o distancia a la que empieza a prepararse (area) o dispara (ranged)
+//                 arc           grados del barrido (cone)         radius   radio del impacto (area)
+//                 windup        segundos de preparacion (quieto y teñido de rojo: da tiempo a esquivar)
+//                 damageMult    multiplica el dano (dano base + ataque equipado)       cooldownMult   multiplica la recarga ("attack_cooldown")
+//                 knockback     empuje al jugador (bloques/s)
+//                 shot          bullet | plasma | dart | acid | arrow   (ranged)      burst   proyectiles por descarga      spread   dispersion
+//                 keepDistance  retrocede si te acercas a menos de esto (ranged)
+//                 effect, effectAmount, effectSeconds   estado que aplica al jugador al darle: slow | stun | burn | poison | shield | terror
+//   abilities   por tipo, una lista (se evaluan en orden con el enemigo en combate):
+//                 kind          shield | emp | summon | turret | push | mind | heal | decoy
+//                 cooldown, castTime, amount, seconds, radius, summon (tipo que invoca o despliega), max (a la vez por invocador)
+//   factions    lista; la primera es la 1, etc. Solo los de la misma faccion se pasan la voz (grito de alerta, peticion de ayuda)
+//   mutations   always = tipos que tienen siempre dos mutaciones; maybe = tipos que tienen una con probabilidad chance
+//   projectiles por nombre de proyectil: speed, gravity, size, color [r,g,b], life
+//   lifetimes   segundos que dura lo invocado, por tipo (torretas, drones, fantasmas)
+{
+  "attacks": {
+    "bandit":          { "kind": "melee",  "range": 1.3, "windup": 0.25 },
+    "raider":          { "kind": "ranged", "range": 10, "windup": 0.45, "damageMult": 0.5, "cooldownMult": 2.2, "shot": "bullet", "burst": 3, "spread": 0.12, "keepDistance": 3.5 },
+    "sentinel":        { "kind": "melee",  "range": 1.4, "windup": 0.3 },
+    "mutant":          { "kind": "ranged", "range": 11, "windup": 0.55, "cooldownMult": 2.0, "shot": "acid", "keepDistance": 3, "effect": "poison", "effectAmount": 0.8, "effectSeconds": 6 },
+    "drone_guard":     { "kind": "ranged", "range": 14, "windup": 0.35, "damageMult": 0.8, "cooldownMult": 1.6, "shot": "plasma", "keepDistance": 5, "effect": "slow", "effectAmount": 0.55, "effectSeconds": 2 },
+    "star_wraith":     { "kind": "ranged", "range": 13, "windup": 0.6, "damageMult": 0.9, "cooldownMult": 1.8, "shot": "plasma", "spread": 0.02, "keepDistance": 4, "effect": "terror", "effectAmount": 1, "effectSeconds": 3 },
+    "temple_guardian": { "kind": "cone",   "range": 2.8, "arc": 110, "windup": 0.5, "cooldownMult": 1.2 },
+    "royal_guard":     { "kind": "cone",   "range": 2.8, "arc": 110, "windup": 0.5, "cooldownMult": 1.2 },
+    "robot":           { "kind": "cone",   "range": 2.6, "arc": 140, "windup": 0.4, "damageMult": 1.1 },
+    "ogre":            { "kind": "area",   "range": 2.8, "radius": 3.2, "windup": 0.9, "damageMult": 1.4, "cooldownMult": 1.6, "knockback": 12, "effect": "stun", "effectAmount": 1, "effectSeconds": 0.8 },
+    "golem":           { "kind": "area",   "range": 3.2, "radius": 3.8, "windup": 1.1, "damageMult": 1.3, "cooldownMult": 1.8, "knockback": 14, "effect": "stun", "effectAmount": 1, "effectSeconds": 1 },
+    "turret":          { "kind": "ranged", "range": 16, "windup": 0.3, "damageMult": 0.8, "cooldownMult": 0.9, "shot": "bullet", "spread": 0.04 }
+  },
+
+  "abilities": {
+    "sentinel":    [ { "kind": "shield", "cooldown": 30, "castTime": 0.6, "amount": 8, "seconds": 12 },
+                     { "kind": "summon", "cooldown": 35, "castTime": 1.0, "summon": "drone_guard", "max": 2 } ],
+    "robot":       [ { "kind": "shield", "cooldown": 30, "castTime": 0.6, "amount": 8, "seconds": 12 },
+                     { "kind": "emp",    "cooldown": 12, "castTime": 0.9, "seconds": 0.8, "radius": 6 },
+                     { "kind": "turret", "cooldown": 40, "castTime": 1.0, "summon": "turret", "max": 1 } ],
+    "star_wraith": [ { "kind": "heal",   "cooldown": 18, "castTime": 0.8, "amount": 6, "radius": 9 },
+                     { "kind": "push",   "cooldown": 10, "castTime": 0.6, "amount": 14, "radius": 6.5 } ],
+    "urn_wraith":  [ { "kind": "mind",   "cooldown": 14, "castTime": 0.7, "amount": 2.5, "seconds": 0.6, "radius": 12 } ],
+    "revenant":    [ { "kind": "decoy",  "cooldown": 30, "castTime": 0.9, "summon": "phantom", "max": 2 } ]
+  },
+
+  "factions": [
+    { "title": "no muertos",  "types": [ "zombie", "revenant", "urn_wraith", "star_wraith", "phantom" ] },
+    { "title": "saqueadores", "types": [ "bandit", "raider" ] },
+    { "title": "maquinas",    "types": [ "sentinel", "robot", "drone_guard", "turret" ] },
+    { "title": "mutantes",    "types": [ "mutant" ] },
+    { "title": "guardianes",  "types": [ "temple_guardian", "royal_guard", "golem" ] },
+    { "title": "ogros",       "types": [ "ogre" ] }
+  ],
+
+  "mutations": {
+    "always": [ "mutant" ],
+    "maybe": [ "zombie", "bandit", "revenant", "raider", "ogre" ],
+    "chance": 0.12
+  },
+
+  "projectiles": {
+    "bullet": { "speed": 38, "gravity": 0,  "size": 0.12, "color": [ 255, 230, 120 ], "life": 1.5 },
+    "plasma": { "speed": 20, "gravity": 0,  "size": 0.30, "color": [ 80, 255, 210 ],  "life": 3 },
+    "dart":   { "speed": 28, "gravity": 6,  "size": 0.14, "color": [ 190, 255, 90 ],  "life": 2.5 },
+    "acid":   { "speed": 14, "gravity": 18, "size": 0.28, "color": [ 150, 255, 60 ],  "life": 3 },
+    "arrow":  { "speed": 40, "gravity": 12, "size": 0.10, "color": [ 215, 185, 125 ], "life": 3 }
+  },
+
+  "lifetimes": { "turret": 45, "drone_guard": 60, "phantom": 12 }
+}

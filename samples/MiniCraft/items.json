@@ -10,6 +10,9 @@
 //   properties   valores por defecto (10.0 decimal, 10 entero, "texto", true). Las que entiende el motor:
 //                  title, category, max_stack (por defecto 64; 1 si es equipable), slot (tipo de ranura: hand, head, chest, feet, ring...),
 //                  attack, defense (suman al estar equipado), use_<efecto> (consumible: use_heal = 3 cura 3)
+//                Armas a distancia (PlayerRanged, tecla R, equipadas en la mano):
+//                  ranged (arrow, plasma, bullet, dart), ammo (objeto que consume), charge (segundos de tensado; 0 = al pulsar), cooldown,
+//                  ranged_damage (con carga completa), spread (dispersion)
 //                Cualquier otra sirve para tu logica (se consulta con ItemDef.Get)
 //   VARIANTES EN PARTIDA: de CUALQUIER objeto que no sea abstracto se pueden crear variantes en tiempo de ejecucion (ItemCatalog.CreateRuntime): cambian
 //                propiedades, anaden propiedades nuevas y componentes, o heredan de mas prototipos. Se guardan con el mundo (solo el delta)
@@ -152,6 +155,56 @@
       "parents": [ "item", "weapon" ],
       "title": "Cuchillo",
       "properties": { "attack": 2.5 }
+    },
+
+    // ======================= armas a distancia (se disparan con R) y su municion =======================
+    {
+      "name": "arrow",
+      "parents": [ "item" ],
+      "title": "Flecha",
+      "properties": {
+        "category": "ammo",
+        "max_stack": 64
+      }
+    },
+    {
+      "name": "energy_cell",
+      "parents": [ "item" ],
+      "title": "Celula de energia",
+      "properties": {
+        "category": "ammo",
+        "max_stack": 64
+      }
+    },
+    // Arco: mantener R lo tensa (0,9 s) y soltar dispara; el dano y la velocidad crecen con la tension.
+    {
+      "name": "short_bow",
+      "parents": [ "weapon" ],
+      "title": "Arco corto",
+      "properties": {
+        "attack": 0.5,
+        "ranged": "arrow",
+        "ammo": "arrow",
+        "charge": 0.9,
+        "cooldown": 0.3,
+        "ranged_damage": 6.0,
+        "spread": 0.01
+      }
+    },
+    // Pistola de plasma: dispara al pulsar R, con una recarga corta.
+    {
+      "name": "plasma_pistol",
+      "parents": [ "weapon" ],
+      "title": "Pistola de plasma",
+      "properties": {
+        "attack": 0.5,
+        "ranged": "plasma",
+        "ammo": "energy_cell",
+        "charge": 0.0,
+        "cooldown": 0.45,
+        "ranged_damage": 5.0,
+        "spread": 0.02
+      }
     },
 
     // ======================= armaduras =======================

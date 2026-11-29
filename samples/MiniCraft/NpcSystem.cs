@@ -53,6 +53,9 @@ public sealed class NpcSystem
     private AiBrain? _brain;
     private PredatorAi? _predators;
     private AllyAi? _allies;
+    private PlayerRanged? _ranged;
+    private PlayerAbilities? _abilities;
+    private PlayerStealth? _stealth;
     private float _allyTimer;
 
     /// <summary>Proyectiles de los enemigos a distancia (se actualizan aquí y los dibuja BoxRenderer.Overlay).</summary>
@@ -75,7 +78,7 @@ public sealed class NpcSystem
         store.Deactivated += e => e.Data = null;
         store.Arrived += OnArrived;
         AiNoise.Clear();   // los ruidos de otro mundo no valen aquí
-        Projectiles = new ProjectileSystem(world);
+        Projectiles = new ProjectileSystem(world, scale);
         Fx = new VisualFx(store, scale, Projectiles);
         BoxRenderer.Overlay = Fx.Draw;
         TurretType.Ensure();   // la torreta desplegable es un tipo de entidad registrado en código
@@ -207,6 +210,11 @@ public sealed class NpcSystem
         }
         Projectiles.Update(dt, player, Player, Events);
         Fx.Update(dt, player);
+        (_stealth ??= new PlayerStealth(_scale)).Update(dt);   // pasos del jugador: ruido que oyen los enemigos
+        if (Events != null && Player != null && MiniCraftGame.Instance is { } game && FirstPersonCamera.Latest is { } camera)
+            (_ranged ??= new PlayerRanged(_scale)).Update(game.Input, dt, camera, Projectiles, Player, Events);   // disparos del jugador (tecla R)
+        if (Events != null && Player != null && MiniCraftGame.Instance is { } game2 && FirstPersonCamera.Latest is { } camera2)
+            (_abilities ??= new PlayerAbilities(_scale, _world, _store)).Update(game2.Input, dt, camera2, Player, Events, player);   // habilidades del jugador (Z Q J K L)
         if (Events != null) StatusEffects.Process(dt, Events, Player);   // quemaduras, venenos y caducidad de los efectos
         _scratch.Clear();
         _scratch.AddRange(_store.Active);   // copia: Move/NotifyArrived pueden cambiar el conjunto

@@ -52,7 +52,12 @@ public sealed class InventoryScene : UiScene
         _list.Widgets.Add(Ui.Title("Inventario"));
         _list.Widgets.Add(new Label
         {
-            Text = $"HP {Math.Ceiling(_player.Hp):0}/{_player.MaxHp:0}   Ataque {_player.AttackPower:0.#}   Defensa {Combat.Defense(_player):0.#}",
+            Text = $"HP {Math.Ceiling(_player.Hp):0}/{_player.MaxHp:0}   Energia {_player.Energy:0}/{_player.MaxEnergy:0}   Ataque {_player.AttackPower:0.#}   Defensa {Combat.Defense(_player):0.#}",
+            HorizontalAlignment = HorizontalAlignment.Center,
+        });
+        _list.Widgets.Add(new Label
+        {
+            Text = "Habilidades: Z escudo, Q pulso EMP, J empuje, K curacion, L salto   |   R: disparar el arma a distancia equipada",
             HorizontalAlignment = HorizontalAlignment.Center,
         });
         if (_note.Length > 0) _list.Widgets.Add(new Label { Text = _note, HorizontalAlignment = HorizontalAlignment.Center });

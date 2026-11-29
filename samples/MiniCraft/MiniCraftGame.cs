@@ -6,12 +6,16 @@ namespace MiniCraft;
 
 public sealed class MiniCraftGame : FrameworkGame
 {
+    /// <summary>La partida en marcha (para sistemas que necesitan leer el input sin pasar por la escena).</summary>
+    public static MiniCraftGame? Instance { get; private set; }
+
     /// <summary>Color del cielo en el horizonte (fondo y niebla): lo actualiza el ciclo día/noche cada frame.</summary>
     public static Color SkyColor { get; set; } = new(135, 180, 235);
     protected override Color ClearColor => SkyColor;
 
     protected override void Initialize()
     {
+        Instance = this;
         Window.Title = "MiniCraft (GameFramework demo)";
         Input.Bind("Forward", Keys.W, Keys.Up);
         Input.Bind("Back", Keys.S, Keys.Down);
@@ -33,11 +37,20 @@ public sealed class MiniCraftGame : FrameworkGame
         Input.Bind("Inspect", Keys.I);                      // panel de propiedades del bloque o la entidad apuntados
         Input.Bind("Grenade", Keys.V);                      // lanzar la granada seleccionada
         Input.Bind("GrenadeType", Keys.X);                  // cambiar de granada: humo, toxica, esporas
+        Input.Bind("Skill1", Keys.Z);                       // habilidades del jugador: escudo, pulso EMP, empuje, curacion, salto
+        Input.Bind("Skill2", Keys.Q);
+        Input.Bind("Skill3", Keys.J);
+        Input.Bind("Skill4", Keys.K);
+        Input.Bind("Skill5", Keys.L);
+        Input.Bind("Shoot", Keys.R);                        // disparar el arma a distancia equipada (el arco se tensa mientras se mantiene)
 
         // Objetos (items.json) y después los tipos de entidad (entitytypes.json: prototipos, inventarios y variantes, que los referencian),
         // antes de crear ninguna escena.
         foreach (var message in ItemTypes.Load(ItemTypes.DefaultPath)) Console.Error.WriteLine("[items] " + message);
         foreach (var message in EntityTypes.Load(EntityTypes.DefaultPath, ItemTypes.Registry)) Console.Error.WriteLine("[entitytypes] " + message);
+
+        // IA de combate (ataques, habilidades, facciones, mutaciones, proyectiles): ai.json; si falta se usan los valores por defecto del codigo.
+        foreach (var message in AiData.Load(AiData.DefaultPath)) Console.Error.WriteLine("[ai] " + message);
 
         base.Initialize();
         Scenes.Push(new MainMenuScene());

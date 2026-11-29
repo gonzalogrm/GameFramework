@@ -22,7 +22,7 @@ public static class AbilityCatalog
 {
     private static readonly AbilityDef[] None = Array.Empty<AbilityDef>();
 
-    private static readonly Dictionary<string, AbilityDef[]> ByType = new()
+    private static Dictionary<string, AbilityDef[]> ByType = new()
     {
         ["star_wraith"] = new AbilityDef[]
         {
@@ -44,6 +44,9 @@ public static class AbilityCatalog
         },
     };
 
+    /// <summary>Sustituye la tabla (ai.json).</summary>
+    public static void Configure(Dictionary<string, AbilityDef[]> table) => ByType = table;
+
     public static AbilityDef[] For(Entity e) =>
         e.Def != null && ByType.TryGetValue(e.Def.Name, out var list) ? list : None;
 }
@@ -51,6 +54,11 @@ public static class AbilityCatalog
 /// <summary>Las entidades invocadas llevan la etiqueta "tipo:idInvocador:segundo" y desaparecen solas pasado su tiempo de vida.</summary>
 public static class SummonRules
 {
+    private static Dictionary<string, double> Lifetimes = new() { ["turret"] = 45.0, ["drone_guard"] = 60.0, ["phantom"] = 12.0 };
+
+    /// <summary>Segundos de vida por tipo de entidad invocada (ai.json).</summary>
+    public static void ConfigureLifetimes(Dictionary<string, double> table) => Lifetimes = table;
+
     public static string TagFor(string type, long owner, double time) => $"{type}:{owner}:{(int)time}";
     public static bool IsOwnedBy(Entity e, string type, long owner) => e.Tag != null && e.Tag.StartsWith($"{type}:{owner}:", StringComparison.Ordinal);
 
@@ -59,7 +67,7 @@ public static class SummonRules
         if (e.Tag == null) return false;
         var parts = e.Tag.Split(':');
         if (parts.Length != 3 || !int.TryParse(parts[2], out int born)) return false;
-        double life = parts[0] == "turret" ? 45.0 : parts[0] == "drone_guard" ? 60.0 : parts[0] == "phantom" ? 12.0 : 0.0;
+        double life = Lifetimes.TryGetValue(parts[0], out double l) ? l : 0.0;
         return life > 0.0 && time - born > life;
     }
 }

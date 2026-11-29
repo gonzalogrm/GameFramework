@@ -247,7 +247,7 @@ internal sealed class AiBrain
         }
 
         // La fauna salvaje desconfía del jugador: huye si se acerca demasiado.
-        if (!m.Threat && IsWild(e) && m.PlayerNear && m.PlayerDist < 6f * (1.1f - 0.4f * m.Courage) &&
+        if (!m.Threat && IsWild(e) && m.PlayerNear && m.PlayerDist < 6f * (1.1f - 0.4f * m.Courage) * (PlayerBody.IsCrouching ? 0.5f : 1f) &&
             (m.PlayerDist < 3.5f || Sees(e, local, player, 1.8)))
         {
             m.Threat = true;
@@ -259,7 +259,7 @@ internal sealed class AiBrain
         long seq = AiNoise.Sequence;
         for (long n0 = Math.Max(m.NoiseSeq, seq - AiNoise.Capacity); n0 < seq; n0++)
         {
-            if (!AiNoise.TryGet(n0, out var n) || AiNoise.Now - n.Time > 2.0 || n.Source == e.Id) continue;
+            if (!AiNoise.TryGet(n0, out var n) || AiNoise.Now - n.Time > 2.0 || n.Source == e.Id || n.Faction < 0) continue;   // los pasos del jugador solo los oyen los enemigos
             double dx = _scale.DeltaX(e.Position.X, n.Pos.X), dz = n.Pos.Z - e.Position.Z, dy = n.Pos.Y - e.Position.Y;
             double d = Math.Sqrt(dx * dx + dz * dz);
             if (d > n.Radius * (IsWild(e) ? 1.3 : 1.0) || Math.Abs(dy) > 20.0) continue;

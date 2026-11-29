@@ -28,8 +28,10 @@ public sealed class PlayerActions
     /// </summary>
     public void Attack(Entity entity)
     {
-        AiNoise.Emit(entity.Position, 14f, entity.Id);
-        _events.Send(entity, new GameEvent(GameEvents.Melee, _player, _player.AttackPower));
+        float mult = Stealth.Multiplier(entity, PlayerBody.LastPosition, out bool sneak);   // ataque furtivo: x3 (x4 si duerme)
+        AiNoise.Emit(entity.Position, sneak ? 5f : 14f, entity.Id);
+        if (sneak) _message("Ataque furtivo!");
+        _events.Send(entity, new GameEvent(GameEvents.Melee, _player, _player.AttackPower * mult));
     }
 
     /// <summary>

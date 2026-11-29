@@ -24,7 +24,7 @@ public static class AttackCatalog
 {
     public static readonly AttackDef Default = new(AttackKind.Melee, 1.2f, 0f, 0f, 0f, 1f, 1f);
 
-    private static readonly Dictionary<string, AttackDef> ByType = new()
+    private static Dictionary<string, AttackDef> ByType = new()
     {
         ["bandit"] = new(AttackKind.Melee, 1.3f, 0f, 0f, 0.25f, 1f, 1f),
         ["raider"] = new(AttackKind.Ranged, 10f, 0f, 0f, 0.45f, 0.5f, 2.2f, Shot: ProjectileType.Bullet, Burst: 3, Spread: 0.12f, KeepDistance: 3.5f),   // escopeta
@@ -39,6 +39,9 @@ public static class AttackCatalog
         ["turret"] = new(AttackKind.Ranged, 16f, 0f, 0f, 0.3f, 0.8f, 0.9f, Shot: ProjectileType.Bullet, Spread: 0.04f),
         ["golem"] = new(AttackKind.Area, 3.2f, 0f, 3.8f, 1.1f, 1.3f, 1.8f, 14f, Effect: StatusKind.Stun, EffectAmount: 1f, EffectSeconds: 1f),
     };
+
+    /// <summary>Sustituye la tabla (ai.json).</summary>
+    public static void Configure(Dictionary<string, AttackDef> table) => ByType = table;
 
     public static AttackDef For(Entity e) =>
         e.Def != null && ByType.TryGetValue(e.Def.Name, out var def) ? def : Default;
