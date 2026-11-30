@@ -146,6 +146,13 @@ public sealed class VisualFx : IDisposable
         Telegraphs(origin);
         FlushTri();
         FlushLines();
+        if (AiDebug.Enabled)   // depuración: se ve a través de las paredes
+        {
+            device.DepthStencilState = DepthStencilState.None;
+            DebugOverlay(origin);
+            FlushLines();
+            device.DepthStencilState = DepthStencilState.DepthRead;
+        }
 
         // Partículas: cubos que se encogen al apagarse.
         if (_p.Count > 0)
@@ -199,6 +206,95 @@ public sealed class VisualFx : IDisposable
                 }
             }
         }
+    }
+
+    private static Color StateColor(AiState s) => s switch
+    {
+        AiState.Alert => new Color(255, 230, 60, 255),
+        AiState.Chase or AiState.Attack or AiState.Ranged or AiState.Stalk => new Color(255, 60, 60, 255),
+        AiState.Cast => new Color(60, 200, 255, 255),
+        AiState.Search => new Color(190, 110, 255, 255),
+        AiState.Flee or AiState.Fear or AiState.Retreat => new Color(255, 150, 40, 255),
+        AiState.Social or AiState.Curious or AiState.Follow => new Color(90, 150, 255, 255),
+        AiState.Sleep => new Color(140, 140, 160, 255),
+        AiState.Stunned => Color.White,
+        _ => new Color(80, 220, 80, 255),
+    };
+
+    /// <summary>Capa de depuración de la IA (F4): ruidos, y por entidad cercana su estado, su línea de visión, su camino A*, su destino y si está atascada.</summary>
+    private void DebugOverlay(Vec3d origin)
+    {
+        Vector3 Rel(double x, double y, double z) => new((float)(x - origin.X), (float)(y - origin.Y), (float)(z - origin.Z));
+
+        // Ruidos recientes: círculos en el suelo con su radio de audición (turquesa = pasos del jugador, naranja = grito de facción, blanco = el resto).
+        long seq = AiNoise.Sequence;
+        for (long n0 = Math.Max(0, seq - AiNoise.Capacity); n0 < seq; n0++)
+        {
+            if (!AiNoise.TryGet(n0, out var n)) continue;
+            double age = AiNoise.Now - n.Time;
+            if (age > 2.0) continue;
+            int a = (int)(220 * (1.0 - age / 2.0));
+            var col = n.Faction < 0 ? new Color(60, 230, 200, a) : n.Faction > 0 ? new Color(255, 150, 50, a) : new Color(240, 240, 240, a);
+            Circle(Rel(_player.X + _scale.DeltaX(_player.X, n.Pos.X), n.Pos.Y + 0.1, n.Pos.Z), n.Radius, 32, col);
+        }
+
+        var playerEye = Rel(_player.X, _player.Y + 1.5, _player.Z);
+        foreach (var e in _store.Active)
+        {
+            var l = Local(e);
+            double dx = l.X - _player.X, dz = l.Z - _player.Z, d2 = dx * dx + dz * dz;
+            if (d2 > 40.0 * 40.0 || e.Data is not NpcSystem.NpcState ns || !ns.Mind.Ready) continue;
+            var m = ns.Mind;
+            double h = e.Def?.Height ?? 1.8;
+
+            var head = Rel(l.X, l.Y + h + 0.7, l.Z);
+            Diamond(head, 0.25f, StateColor(m.State));
+            if (ns.StuckTimer > 0.2f || ns.AvoidTimer > 0f) Cross(head + new Vector3(0f, 0.5f, 0f), 0.2f, new Color(255, 40, 40, 255));
+
+            var eye = Rel(l.X, l.Y + h * 0.9, l.Z);
+            if (e.Prototype?.Is(EntityTypes.EnemyProto) == true && d2 < 30.0 * 30.0)   // ¿ve al jugador?
+                Line(eye, playerEye, m.SeesPlayer ? new Color(60, 255, 90, 200) : new Color(140, 40, 40, 110));
+
+            if (ns.Path != null)   // camino A* que sigue
+            {
+                var prev = Rel(l.X, l.Y + 0.3, l.Z);
+                for (int i = Math.Max(0, ns.PathIndex); i < ns.Path.Count; i++)
+                {
+                    var c = ns.Path[i];
+                    var next = Rel(c.X + 0.5, c.Y + 0.3, c.Z + 0.5);
+                    Line(prev, next, new Color(80, 170, 255, 230));
+                    prev = next;
+                }
+            }
+
+            if (m.HasGoal)   // adónde va
+            {
+                var g = Rel(_player.X + _scale.DeltaX(_player.X, m.Goal.X), m.Goal.Y, m.Goal.Z);
+                Line(g, g + new Vector3(0f, 3f, 0f), new Color(255, 230, 60, 220));
+            }
+        }
+    }
+
+    private void Diamond(Vector3 c, float r, Color color)
+    {
+        var top = c + new Vector3(0f, r, 0f);
+        var bottom = c - new Vector3(0f, r, 0f);
+        Span<Vector3> eq = stackalloc Vector3[4];
+        eq[0] = c + new Vector3(r, 0f, 0f); eq[1] = c + new Vector3(0f, 0f, r); eq[2] = c - new Vector3(r, 0f, 0f); eq[3] = c - new Vector3(0f, 0f, r);
+        for (int i = 0; i < 4; i++)
+        {
+            Line(top, eq[i], color);
+            Line(bottom, eq[i], color);
+            Line(eq[i], eq[(i + 1) % 4], color);
+        }
+    }
+
+    private void Cross(Vector3 c, float r, Color color)
+    {
+        Line(c + new Vector3(-r, -r, 0f), c + new Vector3(r, r, 0f), color);
+        Line(c + new Vector3(-r, r, 0f), c + new Vector3(r, -r, 0f), color);
+        Line(c + new Vector3(0f, -r, -r), c + new Vector3(0f, r, r), color);
+        Line(c + new Vector3(0f, r, -r), c + new Vector3(0f, -r, r), color);
     }
 
     private void Fan(Vector3 center, float a0, float a1, float radius, int segments, Color color)

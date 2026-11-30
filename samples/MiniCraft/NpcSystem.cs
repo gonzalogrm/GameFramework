@@ -210,6 +210,7 @@ public sealed class NpcSystem
         }
         Projectiles.Update(dt, player, Player, Events);
         Fx.Update(dt, player);
+        if (Events != null && MiniCraftGame.Instance is { } dbg && dbg.Input.Pressed("AiDebug")) AiDebug.Toggle(Events);   // F4
         (_stealth ??= new PlayerStealth(_scale)).Update(dt);   // pasos del jugador: ruido que oyen los enemigos
         if (Events != null && Player != null && MiniCraftGame.Instance is { } game && FirstPersonCamera.Latest is { } camera)
             (_ranged ??= new PlayerRanged(_scale)).Update(game.Input, dt, camera, Projectiles, Player, Events);   // disparos del jugador (tecla R)

@@ -29,6 +29,7 @@ public static class Inspector
             if (m.AllyCount > 0)
                 sb.AppendLine(string.Create(CultureInfo.InvariantCulture,
                     $"Grupo ({Factions.Name(Factions.Of(e))}): {m.AllyCount} aliados cerca, {(m.IsLeader ? "es el lider" : "sigue a un lider")}, flanco {m.Flank}"));
+            sb.AppendLine(string.Create(CultureInfo.InvariantCulture, $"Atasco: contador {m.StuckCount}/3, temporizador {ns.StuckTimer:0.0} s"));
             if (m.HasHome)
             {
                 double hx = scale.DeltaX(e.Position.X, m.Home.X), hz = m.Home.Z - e.Position.Z;

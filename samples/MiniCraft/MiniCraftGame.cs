@@ -42,6 +42,7 @@ public sealed class MiniCraftGame : FrameworkGame
         Input.Bind("Skill3", Keys.J);
         Input.Bind("Skill4", Keys.K);
         Input.Bind("Skill5", Keys.L);
+        Input.Bind("AiDebug", Keys.F4);                     // depuración de la IA: estados, visión, caminos, ruidos y atascos
         Input.Bind("Shoot", Keys.R);                        // disparar el arma a distancia equipada (el arco se tensa mientras se mantiene)
 
         // Objetos (items.json) y después los tipos de entidad (entitytypes.json: prototipos, inventarios y variantes, que los referencian),
