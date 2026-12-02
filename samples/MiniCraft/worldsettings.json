@@ -83,7 +83,7 @@
   "FarCloseChunks": 10, // DISTANCIA CERCANA del terreno lejano, en chunks: por dentro de ella no hay malla lejana (0 = automatico: ViewDistance)
   "FarDistanceChunks": 36, // DISTANCIA LEJANA (LOD): el relieve aproximado se genera solo entre FarCloseChunks y esta distancia (0 = sin terreno lejano). 64 = 1024 bloques
   "FarDetail": 4.0, // 0.8..4. Mas detalle en la distancia (y mas tiles que generar). Los chunks siguen mandando en su zona
-  "Villagers": 20, // aldeanos iniciales alrededor del jugador
+  "Villagers": 0, // aldeanos iniciales alrededor del jugador
   "Caravans": 50, // caravanas repartidas por el mundo
   "EnemiesPerChunk": 0.5, // zombis esperados por columna de chunks al cargarse (0 = sin enemigos). Aparecen lejos del jugador
   "EnemyLimit": 500, // maximo de zombis en el mundo

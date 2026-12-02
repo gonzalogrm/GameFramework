@@ -66,7 +66,8 @@ public sealed class CitySpawner
             double x = city.CenterX + Math.Cos(angle) * radius;
             double z = city.CenterZ + Math.Sin(angle) * radius;
             var e = _store.Spawn(EntityTypes.Villager, new Vec3d(x, city.GroundY + 2.0, z), def.DefaultSpeed);
-            _npcs.BeginWander(e);
+			VillagerLife.Assign(e, city, rng);          // <-- NUEVA
+			_npcs.BeginWander(e);
         }
     }
 

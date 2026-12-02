@@ -86,7 +86,10 @@ public sealed class PlayScene : UiScene
     private GrenadeKit? _grenades;
     private GasZone? _gas;
 
-    private readonly UniverseSession _session;
+	private City? _startCity;
+	private bool _welcomed;
+
+	private readonly UniverseSession _session;
     private readonly Planet _planet;
     private readonly string _saveDir;   // carpeta de guardado de ESTE planeta
 
@@ -283,7 +286,11 @@ public sealed class PlayScene : UiScene
 
         // Historia del mundo (sale de la semilla, no se guarda) y sus objetos legendarios: variantes de armas creadas en partida, con su héroe y su destino.
         _history = WorldHistory.Generate((ulong)(uint)_seed);
-        _legendary = LegendaryRegistry.Create(_history, (ulong)(uint)_seed, ItemTypes.Catalog, _scale,
+		WorldLore.Apply((ulong)(uint)_seed, _scale,
+	        (x, z) => MiniCraftClimate.ToBlockHeight(_climate.Sample(x, z).Height) > _climate.SeaLevel + _settings.BeachHeight,
+	        (x, z) => CityFinder.CapitalSpot(_cities, _scale, x, z));
+
+		_legendary = LegendaryRegistry.Create(_history, (ulong)(uint)_seed, ItemTypes.Catalog, _scale,
             (x, z) => MiniCraftClimate.ToBlockHeight(_climate.Sample(x, z).Height) > _climate.SeaLevel + _settings.BeachHeight,
             new LegendaryOptions { Components = new[] { "thorns", "regeneration" }, NamePrefix = $"legendary_{(uint)_seed:x8}" });
         _spawner.Legendary = _legendary;
@@ -360,24 +367,41 @@ public sealed class PlayScene : UiScene
         SaveSystem.WriteEntities(new EntitySave { Time = _entities.Time, Entities = _entities.Export(EntityTypes.Registry), Columns = _spawner.ExportPopulated() });
     }
 
-    // ------------------------------------------------------------------ viaje
+	// ------------------------------------------------------------------ viaje
 
-    /// <summary>Lleva al jugador a una columna del mundo. La altura se obtiene del modelo, sin esperar a los chunks.</summary>
-    public void TeleportTo(int wx, int wz)
-    {
-        wx = _scale.WrapX(wx);
-        wz = Math.Clamp(wz, 0, _scale.HeightBlocks - 1);
-        int ground = MiniCraftClimate.ToBlockHeight(_climate.Sample(wx, wz).Height);
-        _body.Teleport(new Vec3d(wx + 0.5, Math.Max(ground, _climate.SeaLevel) + 2.0, wz + 0.5));
-    }
+	/// <summary>Lleva al jugador a una columna del mundo. La altura se obtiene del modelo, sin esperar a los chunks.</summary>
+	public void TeleportTo(int wx, int wz)
+	{
+		wx = _scale.WrapX(wx);
+		wz = Math.Clamp(wz, 0, _scale.HeightBlocks - 1);
+		int ground = MiniCraftClimate.ToBlockHeight(_climate.Sample(wx, wz).Height);
+		if (_cities.CityAt(wx, wz) is { } city)
+		{
+			int rx = (int)Math.Round(_scale.DeltaX(city.CenterX, wx)), rz = wz - city.CenterZ;
+			if (city.Site == SiteKind.City)
+			{
+				int ph = city.PlazaHalf;
+				if (Math.Abs(rx) <= 2 && Math.Abs(rz) <= 2) { int o = Math.Max(3, ph - 3); wx = _scale.WrapX(wx + o); wz += o; rx += o; rz += o; }
+				bool plaza = rx >= -ph && rx < ph && rz >= -ph && rz < ph;
+				ground = plaza ? city.Target(0, 0) : city.Target(rx, rz);
+			}
+			else ground = city.GroundY;
+		}
+		_body.Teleport(new Vec3d(wx + 0.5, Math.Max(ground, _climate.SeaLevel) + 2.0, wz + 0.5));
+	}
 
-    private bool TrySpawn()
+	private bool TrySpawn()
     {
         if (_save != null) { FinishSpawn(); return true; }
-        if (_map == null && !_mapTask.IsFaulted) return false;   // esperando al mapa
+		if (TryStartInVillage()) { FinishSpawn(); return true; }
 
-        if (_map != null && SpawnFinder.TryFindLandRegion(_map, _scale, out int wx, out int wz)) TeleportTo(wx, wz);
-        else
+		if (_map == null && !_mapTask.IsFaulted) return false;   // esperando al mapa
+
+		if (_map != null && SpawnFinder.TryFindLandRegion(_map, _scale, out int wx, out int wz))
+		{
+			TeleportTo(wx, wz);
+		}
+		else
         {
             var c = _scale.RegionCenter(_scale.MapWidth / 2, _scale.MapHeight / 2);
             TeleportTo(c.X, c.Z);
@@ -406,7 +430,14 @@ public sealed class PlayScene : UiScene
         if (_map == null && _mapTask.IsCompletedSuccessfully) _map = _mapTask.Result;
         if (!_spawned && !TrySpawn()) return;
 
-        if (_messageTimer > 0 && (_messageTimer -= dt) <= 0) _status.Visible = false;
+		if (!_welcomed && _startCity != null)
+		{
+			_welcomed = true;
+			Game.Scenes.Push(new WelcomeScene(_startCity, WorldLore.Current.RealmOf(_startCity), WorldLore.Current));
+			return;
+		}
+
+		if (_messageTimer > 0 && (_messageTimer -= dt) <= 0) _status.Visible = false;
         HandleToggles(input);
         SpawnInitialEntities();
         if (OpenOverlayScene(input)) return;
@@ -623,7 +654,19 @@ public sealed class PlayScene : UiScene
             ShowMessage($"{delivery.Target.Label} recibe '{delivery.Event.Kind.Name}' pero no lo procesa");
     }
 
-    private string FarInfo() => _far == null ? "desactivado"
+	private bool TryStartInVillage()
+	{
+		var v = _cities.StartVillage;
+		if (v == null) return false;
+		_startCity = v;
+		TeleportTo(v.CenterX, v.CenterZ);
+		return true;
+	}
+
+	private string RealmText() =>
+		WorldLore.Current.RealmAt((int)Pos.X, (int)Pos.Z)?.ShortName ?? "tierras libres";
+
+	private string FarInfo() => _far == null ? "desactivado"
         : $"{_far.TilesDrawn} tiles dibujados, {_far.CachedTiles} en cache, {_far.PendingTiles} pendientes, {_far.AverageBuildMs:0.0} ms/tile | " +
           $"anillo desde {_holes.Radius} chunks hasta {_settings.FarDistanceChunks} | " +
           $"fundido {(_renderer.FadeActive ? "si" : "no")}, {_renderer.FadingChunks} chunks apareciendo";
@@ -642,7 +685,7 @@ public sealed class PlayScene : UiScene
             _player.Hp = MathF.Min(_player.MaxHp, _player.Hp + 0.4f * dt);
         if (_player.Hp <= 0f) Respawn();
 
-        string text = $"{_planet.Name}  |  HP {MathF.Ceiling(_player.Hp):0}/{_player.MaxHp:0}   Ataque {_player.AttackPower:0.#}   Defensa {Combat.Defense(_player):0.#}   [E] inventario  [U] universo  [H] historia";
+        string text = $"{_planet.Name} - {RealmText()}  |  HP {MathF.Ceiling(_player.Hp):0}/{_player.MaxHp:0}   Ataque {_player.AttackPower:0.#}   Defensa {Combat.Defense(_player):0.#}   [E] inventario  [U] universo  [H] historia";
         if (text != _hudText) { _hudText = text; _hpLabel.Text = text; }
     }
 

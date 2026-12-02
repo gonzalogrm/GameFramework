@@ -8,7 +8,7 @@ using Myra.Graphics2D.UI;
 namespace MiniCraft;
 
 /// <summary>
-/// Depuración de la historia del mundo (tecla H): las épocas con sus héroes y la lista de objetos legendarios con DÓNDE están ahora (qué enemigo los lleva,
+/// Depuración de la historia del mundo (tecla H): las épocas con sus héroes, los países y facciones, y la lista de objetos legendarios con DÓNDE están ahora (qué enemigo los lleva,
 /// en qué alijo, o en qué coordenadas aún sin generar). "Ir" te lleva a esas coordenadas (así se genera la columna y se comprueba que el objeto existe).
 /// Esc o H cierran.
 /// </summary>
@@ -67,6 +67,35 @@ public sealed class HistoryScene : UiScene
                 Text = $"Época {epoch.Index + 1}: {epoch.Civilization}  (años {epoch.StartYear}-{epoch.EndYear}, terminó por {epoch.Ending})\n" +
                        $"      Héroes: {string.Join(", ", epoch.Heroes)}",
             });
+
+        var lore = WorldLore.Current;
+        if (lore.Realms.Count > 0)
+        {
+            _list.Widgets.Add(new Label { Text = $"\nPaíses ({lore.Realms.Count}):" });
+            foreach (var r in lore.Realms)
+            {
+                var relations = lore.Realms.Where(o => o.Id != r.Id)
+                    .Select(o => $"{o.ShortName}: {WorldLore.RelationName(lore.Between(r, o))}");
+                _list.Widgets.Add(new Label
+                {
+                    Text = $"* {r.Name}   capital {r.CapitalName} (x {r.CapitalX}, z {r.CapitalZ})\n" +
+                           $"      {r.RulerTitle} {r.Ruler} | {r.Ethos.Dominant} | poder {r.Power:0.0}\n" +
+                           $"      Relaciones: {string.Join(", ", relations)}",
+                });
+                _list.Widgets.Add(Ui.Button($"Ir a {r.CapitalName}", () => { Game.Scenes.Pop(); _teleport(r.CapitalX, r.CapitalZ); }, 260));
+            }
+
+            _list.Widgets.Add(new Label { Text = $"\nFacciones ({lore.Factions.Count}):" });
+            foreach (var f in lore.Factions)
+            {
+                var top = lore.Realms.OrderByDescending(r => f.Influence[r.Id]).Take(2).Select(r => r.ShortName);
+                _list.Widgets.Add(new Label
+                {
+                    Text = $"* {f.Name} ({f.Kind}), dirigida por {f.Leader}\n" +
+                           $"      Objetivo: {f.Goal}. Más fuerte en: {string.Join(", ", top)}",
+                });
+            }
+        }
 
         _list.Widgets.Add(new Label { Text = $"\nObjetos legendarios ({_legendary.Artifacts.Count}):" });
         _list.Widgets.Add(Ui.Button("Actualizar", Fill, 160));

@@ -125,14 +125,18 @@ public sealed class CityPlanner
     private readonly ConcurrentDictionary<(int X, int Z), Lazy<City[]>> _cache = new();
     private int _noChance, _noSite, _found, _rejWater, _rejSlope, _rejHeight, _hamlets, _ruins;
 
-    public CityPlanner(int seed, MiniCraftClimate climate, WorldScale scale, TerrainColumnCache columns, CityOptions? options = null)
+	private readonly Lazy<City?> _start;
+	public City? StartVillage => _start.Value;
+
+	public CityPlanner(int seed, MiniCraftClimate climate, WorldScale scale, TerrainColumnCache columns, CityOptions? options = null)
     {
         _seed = seed; _climate = climate; _scale = scale; _columns = columns;
         _opt = options ?? new CityOptions();
         _worldHeight = climate.Settings.WorldHeight;
         _cellsX = scale.WidthBlocks / _opt.CellSize;
         _cellsZ = scale.HeightBlocks / _opt.CellSize;
-    }
+		_start = new Lazy<City?>(() => StartVillagePlanner.Plan(_seed, _climate, _scale, _columns, _opt, _worldHeight));
+	}
 
     public int CellCount => _cellsX * _cellsZ;
 
@@ -213,7 +217,10 @@ public sealed class CityPlanner
 
     private City[] Compute(int cx, int cz)
     {
-        var main = ComputeMain(cx, cz);
+		var start = _start.Value;
+		var main = start != null && start.CenterX / _opt.CellSize == cx && start.CenterZ / _opt.CellSize == cz
+			? start : ComputeMain(cx, cz);
+		
         var list = new List<City>();
         if (main != null)
         {

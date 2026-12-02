@@ -18,7 +18,10 @@ public static class Inspector
         var sb = new StringBuilder();
         sb.Append("ENTIDAD #").Append(e.Id).Append("   ").AppendLine(e.Prototype?.ChainName ?? e.Def?.Name ?? "(sin tipo)");
         sb.Append("Simulacion: ").AppendLine(e.Tier.ToString());
-        if (Mutations.Of(e) != Mutation.None) sb.AppendLine("Mutaciones: " + Mutations.Describe(Mutations.Of(e)));
+		var life = VillagerLife.Describe(e);
+		if (life.Length > 0) sb.AppendLine(life);
+
+		if (Mutations.Of(e) != Mutation.None) sb.AppendLine("Mutaciones: " + Mutations.Describe(Mutations.Of(e)));
         if (e.Data is NpcSystem.NpcState { Mind.Ready: true } ns)
         {
             var m = ns.Mind;

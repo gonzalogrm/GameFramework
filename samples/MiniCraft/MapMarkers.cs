@@ -6,7 +6,7 @@ using Microsoft.Xna.Framework;
 
 namespace MiniCraft;
 
-/// <summary>Los marcadores del mapamundi: entidades, ciudades y ruinas conocidas, y campos de estatuas.</summary>
+/// <summary>Los marcadores del mapamundi: entidades, ciudades y ruinas conocidas, campos de estatuas y capitales de los países.</summary>
 public static class MapMarkers
 {
     public static IEnumerable<MapMarker> Build(EntityStore entities, CityPlanner cities, WorldScale scale, int seed)
@@ -30,5 +30,8 @@ public static class MapMarkers
         foreach (var f in StatueFields.All(scale, seed))
             yield return new MapMarker(f.X, f.Z,
                 f.Kind == 1 ? new Color(200, 170, 120) : f.Kind == 0 ? new Color(80, 200, 220) : new Color(160, 200, 150), 14f);   // estatuas cian, urnas arena, mixto verde
+
+        foreach (var r in WorldLore.Current.Realms)   // capitales: cuadrado grande con el color del país
+            yield return new MapMarker(r.CapitalX, r.CapitalZ, r.Color, 18f);
     }
 }

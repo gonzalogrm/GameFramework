@@ -170,7 +170,8 @@ internal sealed class AiBrain
         m.NoiseSeq = AiNoise.Sequence;
         m.Home = e.Position; m.HasHome = true;
         m.NightOwl = Trait(e, 5) < (wild ? 0.3f : 0.12f);
-        m.Tick = _rng.NextSingle() * PerceiveEvery;
+		VillagerLife.ApplyIdentity(e, m);
+		m.Tick = _rng.NextSingle() * PerceiveEvery;
         Enter(m, AiState.Idle, Rnd(0f, 3f));
     }
 
@@ -427,7 +428,8 @@ internal sealed class AiBrain
 
     private void PickNext(Entity e, AiMind m)
     {
-        if (!IsWild(e) && m.HasHome && HomeDist(e, m) > Tether(e) * 1.3) { Enter(m, AiState.Return, 0f); return; }
+		if (!IsWild(e) && VillagerLife.WorkGoal(e, _rng) is { } workGoal) { StartGoto(e, m, workGoal); return; }
+		if (!IsWild(e) && m.HasHome && HomeDist(e, m) > Tether(e) * 1.3) { Enter(m, AiState.Return, 0f); return; }
         float r = _rng.NextSingle();
         if (IsWild(e))
         {
@@ -437,7 +439,16 @@ internal sealed class AiBrain
         if (r < 0.12f + 0.35f * m.Laziness) Enter(m, AiState.Rest, Rnd(5f, 12f)); else StartWander(e, m);
     }
 
-    private void StartWander(Entity e, AiMind m)
+	private void StartGoto(Entity e, AiMind m, Vec3d goal)
+	{
+		Enter(m, AiState.Wander, Rnd(15f, 30f));
+		m.Goal = goal;
+		m.HasGoal = true;
+		_store.SetDestination(e, goal);
+	}
+
+
+	private void StartWander(Entity e, AiMind m)
     {
         var goal = _wanderFrom(e.Position);
         if (m.HasHome)   // atado a su zona: si el destino queda lejos de casa, se elige uno cerca
